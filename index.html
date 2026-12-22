@@ -1,313 +1,1274 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GangAreas.zip — Direct Map Viewer</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Global Conflict & Tension Map — 2026 v23 (All 257 Gang Polygons)</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: #090d16; color: #e5e7eb; font-family: system-ui, sans-serif; }
-    .app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
-    .sidebar { display: flex; flex-direction: column; border-right: 1px solid #1f2937; background: #0f172a; }
-    .top { padding: 12px; border-bottom: 1px solid #1f2937; display: grid; gap: 8px; }
-    .top input, .top button { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chips button { width: auto; padding: 4px 8px; font-size: 12px; cursor: pointer; }
-    .status { font-size: 12px; color: #94a3b8; }
-    .list { overflow: auto; flex: 1; }
-    .item { padding: 9px 12px; border-bottom: 1px solid #162033; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
-    .item:hover { background: #172554; }
-    .item.active { background: #1d4ed8; color: #fff; }
-    .size { font-size: 11px; opacity: 0.75; white-space: nowrap; }
-    #map { width: 100%; height: 100%; }
+    :root {
+      --bg-obsidian: #07090e;
+      --panel-bg: rgba(11, 15, 25, 0.88);
+      --panel-border: rgba(99, 132, 255, 0.22);
+      --text-main: #e6ecf5;
+      --text-muted: #8b9bb4;
+      --accent: #38bdf8;
+      --war: #ff2a4b;
+      --civil: #ff8c1a;
+      --conflict: #ffd500;
+      --heat: #a855f7;
+      --occupied: #f43f5e;
+      --contested: #facc15;
+      --protest: #22d3ee;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-obsidian);
+      color: var(--text-main);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    #app { position: relative; display: flex; width: 100%; height: 100vh; }
+
+    #map {
+      flex: 1;
+      height: 100vh;
+      width: 100%;
+      background: #0a0d14;
+      z-index: 1;
+    }
+
+    .scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 450;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.08) 0px,
+        rgba(0, 0, 0, 0.08) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.45;
+    }
+
+    .gas-corridor-svg {
+      pointer-events: none !important;
+      filter: blur(var(--gas-blur, 14px));
+      opacity: var(--gas-opacity, 0.62);
+      transition: filter 0.2s ease, opacity 0.2s ease;
+    }
+
+    @keyframes gasPulse {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 1; }
+    }
+    .gas-pulse { animation: gasPulse 5.5s ease-in-out infinite; }
+
+    @keyframes dashMarch { to { stroke-dashoffset: -28; } }
+    .battle-line-animated { animation: dashMarch 1.4s linear infinite; }
+
+    .protest-dot-marker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transform: translate(-6px, -6px);
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+    .protest-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--protest);
+      border: 2px solid #07090e;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.95);
+    }
+    .protest-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: #e0f2fe;
+      background: rgba(7, 9, 14, 0.85);
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      padding: 1px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.02em;
+    }
+
+
+    .gang-default-marker {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transform: translate(-5px, -5px);
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+    .gang-default-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #facc15;
+      border: 2px solid #07090e;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.9);
+      display: inline-block;
+    }
+    .gang-default-label {
+      font-size: 9px;
+      font-weight: 700;
+      color: #fef08a;
+      background: rgba(7, 9, 14, 0.88);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      padding: 1px 5px;
+      border-radius: 4px;
+      letter-spacing: 0.02em;
+      display: none;
+    }
+    .gang-default-marker:hover .gang-default-label {
+      display: inline-block;
+    }
+
+    #sidebar {
+      width: 355px;
+      max-width: 90vw;
+      height: 100vh;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-right: 1px solid var(--panel-border);
+      z-index: 600;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.25s ease;
+      box-shadow: 8px 0 32px rgba(0, 0, 0, 0.55);
+    }
+    #sidebar.collapsed { position: absolute; transform: translateX(-100%); }
+
+    #toggle-sidebar-btn {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 700;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+    #sidebar.collapsed + #toggle-sidebar-btn { display: block; }
+
+    .sidebar-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sidebar-header h1 { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
+    .sidebar-header .sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
+
+    .sidebar-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 10px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+
+    .sidebar-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 14px 0 8px;
+    }
+    .section-title:first-child { margin-top: 0; }
+
+    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .btn-row-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+      padding: 7px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .ctrl-btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+    .ctrl-btn.warn { border-color: rgba(255, 42, 75, 0.45); color: #ff8095; }
+
+    .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+    .slider-group { margin-bottom: 10px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+    .chip {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+
+    .hotspot-list { display: flex; flex-direction: column; gap: 6px; }
+    .hotspot-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    .hotspot-card:hover { background: rgba(255, 255, 255, 0.1); }
+    .hotspot-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .hotspot-meta { font-size: 10px; color: var(--text-muted); margin-top: 3px; display: flex; justify-content: space-between; }
+
+    .feed-status-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; color: var(--text-muted); }
+    .feed-badge { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: #4ade80; }
+    .feed-badge.offline { color: #fbbf24; }
+    .feed-item {
+      padding: 9px 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      margin-bottom: 7px;
+    }
+    .feed-item.lookback { border-left: 3px solid var(--protest); }
+    .feed-item a { color: #e6ecf5; text-decoration: none; font-size: 12px; font-weight: 600; line-height: 1.35; display: block; }
+    .feed-item a:hover { color: var(--accent); }
+    .feed-item small { display: block; margin-top: 4px; font-size: 10px; color: var(--text-muted); }
+
+    #tension-card {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 315px;
+      max-width: calc(100vw - 32px);
+      background: var(--panel-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 15px 16px;
+      z-index: 650;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+      display: none;
+    }
+    #tension-card.open { display: block; }
+    .tc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .tc-title { font-size: 16px; font-weight: 700; color: #fff; }
+    .tc-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-top: 4px;
+      color: #fff;
+    }
+    .tension-meter { margin: 10px 0; }
+    .meter-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .meter-track { height: 8px; background: rgba(255, 255, 255, 0.1); border-radius: 999px; overflow: hidden; }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .tc-summary { font-size: 12px; line-height: 1.45; color: #cbd5e1; margin-bottom: 10px; }
+    .tc-factions { font-size: 11px; color: var(--text-muted); margin-bottom: 12px; }
+    .tc-edit-form label { display: block; font-size: 10px; text-transform: uppercase; color: var(--text-muted); margin: 8px 0 3px; }
+    .tc-edit-form select,
+    .tc-edit-form input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.4);
+      color: #fff;
+      font-size: 12px;
+    }
+
+    .draw-banner {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 15, 25, 0.94);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 999px;
+      z-index: 700;
+      font-size: 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    .draw-banner.open { display: flex; }
   </style>
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar">
-      <div class="top">
-        <input id="zipFile" type="file" accept=".zip,.kmz" />
-        <button id="tryLocalZip" type="button">Load ./GangAreas.zip</button>
-        <input id="search" type="search" placeholder="Filter 169 KMZ maps..." />
-        <div class="chips">
-          <button type="button" data-q="ohio|cleveland|akron|cincinnati|dayton|youngstown">OH</button>
-          <button type="button" data-q="los angeles|la |cali|fresno|oakland|san jose">CA</button>
-          <button type="button" data-q="nyc|bronx|manhattan|nj|philly|boston">NE</button>
-          <button type="button" data-q="">All</button>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div>
+          <h1>Global Conflict Map</h1>
+          <div class="sub">2026 v23 · All 257 Gang Polygons</div>
         </div>
-        <div id="status" class="status">Manifest loaded (169 KMZ). Select GangAreas.zip to unpack.</div>
+        <button class="icon-btn" id="collapse-sidebar-btn" title="Collapse">◀</button>
       </div>
-      <div id="list" class="list"></div>
+
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" data-tab="controls">Layers</button>
+        <button class="tab-btn" data-tab="hotspots">Hotspots</button>
+        <button class="tab-btn" data-tab="feed">Live Feed</button>
+      </div>
+
+      <div class="sidebar-body">
+        <div class="tab-panel active" id="tab-controls">
+          <div class="section-title">Basemap</div>
+          <div class="btn-row">
+            <button class="ctrl-btn active" data-map="dark">Dark</button>
+            <button class="ctrl-btn" data-map="voyager">Voyager</button>
+            <button class="ctrl-btn" data-map="osm">OSM</button>
+          </div>
+
+          <div class="section-title">Overlay Layers</div>
+          <div class="toggle-list">
+            <label class="toggle-item"><input type="checkbox" id="lyr-countries" checked /> Countries</label>
+            <label class="toggle-item"><input type="checkbox" id="lyr-gas" checked /> Gas Clouds</label>
+            <label class="toggle-item"><input type="checkbox" id="lyr-lines" checked /> Battle Lines</label>
+            <label class="toggle-item"><input type="checkbox" id="lyr-shapes" checked /> Tactical Shapes</label>
+            <label class="toggle-item" style="grid-column: span 2;"><input type="checkbox" id="lyr-protests" checked /><span class="dot" style="background:var(--protest)"></span>2026 Protest Dots &amp; Names</label>
+            <label class="toggle-item" style="grid-column: span 2;"><input type="checkbox" id="lyr-gang-areas" checked /><span class="dot" style="background:#facc15"></span>Gang Areas KMZ (169 Default Icons)</label>
+          </div>
+
+          <div class="section-title">Status &amp; Zone Filter</div>
+          <div class="toggle-list">
+            <label class="toggle-item"><input type="checkbox" id="flt-war" checked /><span class="dot" style="background:var(--war)"></span>Active War</label>
+            <label class="toggle-item"><input type="checkbox" id="flt-civil" checked /><span class="dot" style="background:var(--civil)"></span>Civil War</label>
+            <label class="toggle-item"><input type="checkbox" id="flt-conflict" checked /><span class="dot" style="background:var(--conflict)"></span>Armed Conflict</label>
+            <label class="toggle-item"><input type="checkbox" id="flt-heat" checked /><span class="dot" style="background:var(--heat)"></span>Uneasy Heat</label>
+            <label class="toggle-item"><input type="checkbox" id="flt-occupied" checked /><span class="dot" style="background:var(--occupied)"></span>Occupied (Stripes)</label>
+            <label class="toggle-item"><input type="checkbox" id="flt-contested" checked /><span class="dot" style="background:var(--contested)"></span>Stripes (Gang/Disputed)</label>
+          </div>
+
+          <div class="section-title">Gas Atmosphere</div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Gas Blur</span><span id="val-blur">14px</span></div>
+            <input type="range" id="rng-blur" min="2" max="32" value="14" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Cloud Opacity</span><span id="val-opacity">62%</span></div>
+            <input type="range" id="rng-opacity" min="10" max="100" value="62" />
+          </div>
+
+          <div class="section-title">Draw Custom Overlays</div>
+          <div class="btn-row-2">
+            <button class="ctrl-btn" id="btn-draw-gas">+ Gas Corridor</button>
+            <button class="ctrl-btn" id="btn-draw-line">+ Battle Line</button>
+            <button class="ctrl-btn" id="btn-draw-poly">+ Polygon Zone</button>
+            <button class="ctrl-btn" id="btn-draw-protest">+ Protest Dot</button>
+          </div>
+
+          <div class="section-title">Data Persistence</div>
+          <div class="btn-row">
+            <button class="ctrl-btn" id="btn-export">Export JSON</button>
+            <button class="ctrl-btn" id="btn-import">Import JSON</button>
+            <button class="ctrl-btn warn" id="btn-reset">Reset</button>
+          </div>
+          <input type="file" id="import-file" accept=".json" style="display:none" />
+        </div>
+
+        <div class="tab-panel" id="tab-hotspots">
+          <input type="text" class="search-input" id="hotspot-search" placeholder="Search country, gang, or protest..." />
+          <div class="chip-row">
+            <button class="chip active" data-cat="all">All</button>
+            <button class="chip" data-cat="major">Major</button>
+            <button class="chip" data-cat="gang">Cartels &amp; Gangs</button>
+            <button class="chip" data-cat="disputed">Disputed</button>
+            <button class="chip" data-cat="protest">Protests</button>
+            <button class="chip" data-cat="forgotten">Forgotten</button>
+            <button class="chip" data-cat="breakaway">Breakaways</button>
+          </div>
+          <div class="hotspot-list" id="hotspot-list"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-feed">
+          <div class="feed-status-bar">
+            <span class="feed-badge" id="live-feed-status">SYNCING...</span>
+            <button class="icon-btn" id="btn-refresh-feed">Refresh</button>
+          </div>
+          <div class="btn-row-2" style="margin-bottom:8px;">
+            <button class="ctrl-btn active" id="btn-feed-all">All (30m + Live)</button>
+            <button class="ctrl-btn" id="btn-feed-since">Only Since Open</button>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);margin-bottom:10px;">
+            Includes history starting 30 minutes before session open.
+          </div>
+          <div id="live-feed-list"></div>
+        </div>
+      </div>
     </aside>
-    <main id="map"></main>
+
+    <button id="toggle-sidebar-btn">☰ Menu</button>
+    <div id="map"></div>
+    <div class="scanlines"></div>
+
+    <div id="tension-card">
+      <div class="tc-header">
+        <div>
+          <div class="tc-title" id="tc-name">Region</div>
+          <span class="tc-badge" id="tc-badge">Uneasy Heat</span>
+        </div>
+        <button class="icon-btn" id="tc-close">✕</button>
+      </div>
+      <div class="tension-meter">
+        <div class="meter-label">
+          <span>Tension Index</span>
+          <strong id="tc-tension-val">0 / 100</strong>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill" id="tc-meter-fill" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="tc-summary" id="tc-summary"></div>
+      <div class="tc-factions" id="tc-factions"></div>
+      <div class="tc-edit-form">
+        <label>Status</label>
+        <select id="tc-edit-status">
+          <option value="war">Active War</option>
+          <option value="civil">Civil War</option>
+          <option value="conflict">Armed Conflict</option>
+          <option value="heat">Uneasy Heat</option>
+          <option value="occupied">Occupied (Stripes)</option>
+          <option value="contested">Stripes (Gang/Disputed)</option>
+        </select>
+        <label>Tension (0–100)</label>
+        <input type="number" id="tc-edit-tension" min="0" max="100" />
+        <label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;text-transform:none;font-size:11px;color:#e6ecf5;">
+          <input type="checkbox" id="tc-edit-hollow" /> Hollow Outline Only (no solid fill)
+        </label>
+        <div class="btn-row-2" style="margin-top:10px;">
+          <button class="ctrl-btn active" id="tc-save-btn">Save Changes</button>
+          <button class="ctrl-btn" id="tc-fly-btn">Center Map</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="draw-banner" id="draw-banner">
+      <span id="draw-banner-text">Click points on map</span>
+      <button class="ctrl-btn active" id="btn-draw-finish">Finish</button>
+      <button class="ctrl-btn warn" id="btn-draw-cancel">Cancel</button>
+    </div>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://unpkg.com/@mapbox/togeojson@0.16.0/dist/togeojson.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script>
-    const MANIFEST = [
-      ["Maps/(WIP) 2026 Fully detailed map of Cleveland and surrounding areas gang map.kmz", 1590],
-      ["Maps/12th street players.kmz", 362],
-      ["Maps/1978 HollywoodCentral LA gang map.kmz", 453],
-      ["Maps/2025 North Shore  Essex County Hoods.kmz", 408],
-      ["Maps/2026 Northern Cali Gang Map (W.I.P).kmz", 376],
-      ["Maps/804 Richmond Gang Map (And VA).kmz", 639],
-      ["Maps/Accurate LA hood Map.kmz", 1217],
-      ["Maps/Akron Hood  gang map 2025.kmz", 366],
-      ["Maps/Akron OH Gang Map.kmz", 362],
-      ["Maps/All California Gangs Read Bio.kmz", 521],
-      ["Maps/Antelope Valley Gangs.kmz", 365],
-      ["Maps/Arizona Hood and Gang Map 2025(WIP).kmz", 410],
-      ["Maps/Arizona HoodGang Map.kmz", 365],
-      ["Maps/Arkansas  Gang Map.kmz", 800],
-      ["Maps/BanginInArkansas Map.kmz", 413],
-      ["Maps/Basingstoke gang map.kmz", 361],
-      ["Maps/Belfast Paramilitary Map.kmz", 436],
-      ["Maps/Belgrade Gangs 2025.kmz", 880],
-      ["Maps/Bell Gardens Gangs.kmz", 362],
-      ["Maps/Better minnesotatwin cities gang map.kmz", 847],
-      ["Maps/Birmingham Firearm Incidents Map.kmz", 478],
-      ["Maps/Birmingham Incidents Map V2 (WIP).kmz", 375],
-      ["Maps/Black and Asian Gangs of Los Angeles.kmz", 571],
-      ["Maps/Black Country and Birmingham Gun Crime Map + GangDrill Map.kmz", 670],
-      ["Maps/Boston Gang Map (North Shore).kmz", 1356],
-      ["Maps/Boston Map.kmz", 372],
-      ["Maps/Brockton, MA Hood Map.kmz", 395],
-      ["Maps/Bronx  Manhattan Gang Map.kmz", 551],
-      ["Maps/Bryan-College Staion Gang Map.kmz", 368],
-      ["Maps/Budapest Gangs.kmz", 398],
-      ["Maps/Buffalo gangs.kmz", 356],
-      ["Maps/Calabria map.kmz", 355],
-      ["Maps/Cali Hood Map.kmz", 1079],
-      ["Maps/Campbelltown Gangs Map.kmz", 369],
-      ["Maps/Canada GangHood Map.kmz", 769],
-      ["Maps/Cape Cod MA Gangs.kmz", 361],
-      ["Maps/Cheyenne Wyoming Gang Map.kmz", 369],
-      ["Maps/Chicago Hoods Map.kmz", 442],
-      ["Maps/Chicago Rare Breeds.kmz", 445],
-      ["Maps/CINCINNATI HOOD MAP 2024 dec.kmz", 1435],
-      ["Maps/Colorado Gangs Map (read description) (1).kmz", 811],
-      ["Maps/Colorado Gangs Map (read description).kmz", 811],
-      ["Maps/Colorado Gangs Map.kmz", 811],
-      ["Maps/Colorado Springs Gangs.kmz", 494],
-      ["Maps/Colorado.kmz", 353],
-      ["Maps/Columbus GA Gang Map.kmz", 367],
-      ["Maps/Copy of Charlotte Nc hoods.kmz", 440],
-      ["Maps/Copy of MAPA DO CANAL DIRETO DO MIOLO.kmz", 378],
-      ["Maps/Copy of Memphis & Little Rock Gang Map.kmz", 1314],
-      ["Maps/Dallas GangHood Map 2025-26.kmz", 371],
-      ["Maps/Dayton Gang Map (Work In Progress).kmz", 376],
-      ["Maps/Detailed Atlanta Map 2025.kmz", 764],
-      ["Maps/Dublin Gang Map.kmz", 390],
-      ["Maps/East Side Las VegasWhitney Gang Map.kmz", 374],
-      ["Maps/El Paso Gangs.kmz", 360],
-      ["Maps/Everett Gangs.kmz", 358],
-      ["Maps/Flint Hood Map 2024.kmz", 364],
-      ["Maps/Florida Hoods Map.kmz", 358],
-      ["Maps/Florissant Gang Map.kmz", 365],
-      ["Maps/Fort Valley GA Gang Map.kmz", 369],
-      ["Maps/Fort Worth Texas gangshoods map.kmz", 640],
-      ["Maps/French GangsHoods.kmz", 361],
-      ["Maps/Fresno Gang Map 2.0.kmz", 535],
-      ["Maps/Gang Map 2026.kmz", 1211],
-      ["Maps/Gangs Belgium And NL (AND EU).kmz", 426],
-      ["Maps/Gangs of Los Angeles (2026).kmz", 1743],
-      ["Maps/Gangs Of Nevada 2027.kmz", 543],
-      ["Maps/Georgia Map 2026.kmz", 469],
-      ["Maps/Greater Houston Area Gang Map (2025).kmz", 375],
-      ["Maps/Hagerstown [Aka Mini Baltimore] hood map.kmz", 381],
-      ["Maps/Hampshire gang map.kmz", 363],
-      ["Maps/HaywardThe Haystack.kmz", 363],
-      ["Maps/Hemetsan ja gang map.kmz", 398],
-      ["Maps/High Desert Gangs & Hoods 2.0.kmz", 485],
-      ["Maps/High desert hood map.kmz", 362],
-      ["Maps/Houston TX.kmz", 682],
-      ["Maps/Idaho Gang Map.kmz", 359],
-      ["Maps/IE Blood and Crip Gang Map.kmz", 440],
-      ["Maps/Indianapolis Gang Map.kmz", 365],
-      ["Maps/Inland Empire Gang Map.kmz", 366],
-      ["Maps/Joliet IL Hood Map.kmz", 411],
-      ["Maps/King County.kmz", 515],
-      ["Maps/Kissimmee Hood Map.kmz", 653],
-      ["Maps/Las Vegas Hoods nd Gangs 2025.kmz", 512],
-      ["Maps/LATEST TENNESSEE HOOD MAP.kmz", 1052],
-      ["Maps/Leeds  West Yorkshire Gang Map.kmz", 408],
-      ["Maps/Lewisboro New York Gang Map.kmz", 368],
-      ["Maps/Liverpool Gang Map.kmz", 639],
-      ["Maps/London Gang Map.kmz", 371],
-      ["Maps/Long Beach gang map.kmz", 364],
-      ["Maps/Los Angeles Cliques Map.kmz", 999],
-      ["Maps/Louisiana Gang Map.kmz", 385],
-      ["Maps/Louisville gang map(Not Finished).kmz", 373],
-      ["Maps/MANHATTAN GANGS.kmz", 460],
-      ["Maps/Manhattan, New York, Hood Map.kmz", 744],
-      ["Maps/Map of Kansas gangs (2024).kmz", 63433],
-      ["Maps/Mawyood,Cudahy & Bell Gangs.kmz", 385],
-      ["Maps/Metropolitan City Hood Gang Map 2024.kmz", 1597],
-      ["Maps/Michigan Gang Map 2024.kmz", 1532],
-      ["Maps/MIlwaukee Gangs.kmz", 739],
-      ["Maps/Modesto Gangs.kmz", 356],
-      ["Maps/Montana Gang Map.kmz", 362],
-      ["Maps/Montclair Gangs.kmz", 360],
-      ["Maps/MovalMoreno Valley.kmz", 362],
-      ["Maps/NC Gang Map (WIP).kmz", 367],
-      ["Maps/Nevada hoodsGang politics map.kmz", 368],
-      ["Maps/new and improved Hawaii Gangs.kmz", 370],
-      ["Maps/New Bedford MA.kmz", 558],
-      ["Maps/New Mexico Hoods.kmz", 361],
-      ["Maps/New Orleans Gang Map.kmz", 382],
-      ["Maps/New Orleans Gangs.kmz", 735],
-      ["Maps/New York Mafia turf map, based on social clubs.kmz", 642],
-      ["Maps/NJ Gang Map 2026.kmz", 1080],
-      ["Maps/NL Gangs.kmz", 384],
-      ["Maps/Norcal gang map.kmz", 396],
-      ["Maps/North West Arkansas Gangs.kmz", 368],
-      ["Maps/Northern Co.kmz", 355],
-      ["Maps/Northwest Gangmap.kmz", 624],
-      ["Maps/NYC Gang Map (Ouu Oou).kmz", 882],
-      ["Maps/NYC Gang Map 14.5.kmz", 817],
-      ["Maps/NYC Gang Map 4.0, New Jersey Gang Map.kmz", 1078],
-      ["Maps/Official Colorado Hood Map 2025.kmz", 689],
-      ["Maps/Official Fort Wayne Gang Map not updated.kmz", 377],
-      ["Maps/OG Tucson Hood Map.kmz", 362],
-      ["Maps/Ottawa Hills, Ohio Gang Map.kmz", 370],
-      ["Maps/Oxnard gang map (not complete yet).kmz", 375],
-      ["Maps/PatersonPassaic Gang Map.kmz", 425],
-      ["Maps/Philippines Hood Map 2024.kmz", 498],
-      ["Maps/Philly.Wiki.kmz", 1249],
-      ["Maps/Phoenix OG Hood Map.kmz", 364],
-      ["Maps/Pine Ridge SD Gang map.kmz", 365],
-      ["Maps/PNW Gangs Map.kmz", 482],
-      ["Maps/Rare Breeds (Unique Los Angeles Gang Map).kmz", 453],
-      ["Maps/Rhode Island Gang Map.kmz", 365],
-      ["Maps/Rhode Island Hood Map.kmz", 364],
-      ["Maps/Rocky Mount Hoods.kmz", 361],
-      ["Maps/Salinas Gangs.kmz", 430],
-      ["Maps/San Antonio Gangs & Hoods.kmz", 560],
-      ["Maps/San Jose Gang Map.kmz", 415],
-      ["Maps/San Jose Map.kmz", 427],
-      ["Maps/San Salvador Gangs.kmz", 497],
-      ["Maps/Savannah Gang map.kmz", 483],
-      ["Maps/Snohomish county gang map.kmz", 425],
-      ["Maps/Spanish Lake Gang Map.kmz", 366],
-      ["Maps/Springfield MA, gang map.kmz", 367],
-      ["Maps/Springfield, MA Gang Map.kmz", 395],
-      ["Maps/STL MAP  Hoods  St. Louis.  Missouri  hood map.kmz", 2094],
-      ["Maps/Stockton Gang Map (Highway 99).kmz", 524],
-      ["Maps/Stockton Gangs.kmz", 358],
-      ["Maps/Sweden Gang Map (RAPPERS, SONGS).kmz", 385],
-      ["Maps/Tacoma Detailed Map.kmz", 472],
-      ["Maps/Tennessee.kmz", 1058],
-      ["Maps/Texarkana Gangs.kmz", 360],
-      ["Maps/The Capital Link DMV.kmz", 362],
-      ["Maps/The valley.kmz", 383],
-      ["Maps/Trenton Map.kmz", 356],
-      ["Maps/TUCSON GANG MAP (2024).kmz", 388],
-      ["Maps/TUCSON HOOD MAP.kmz", 358],
-      ["Maps/UNFINISHED Auckland Hoods Map.kmz", 373],
-      ["Maps/Valencia, Spain Gang Map 2024.kmz", 532],
-      ["Maps/Virginia Hood Map.kmz", 589],
-      ["Maps/Whitney Nevada Gang Map.kmz", 383],
-      ["Maps/Worcester.kmz", 352],
-      ["Maps/World Gang Map (Updated 2026).kmz", 757],
-      ["Maps/Yakima County.kmz", 357],
-      ["Maps/Youngstown OH Gang Map.kmz", 366],
-      ["Maps/[UTILIDADE PÚBLICA] Mapa Das Facções RJ.kmz", 764],
-      ["Maps/🗺️The Real Detroit Map (2025–present) (1).kmz", 1640],
-      ["Maps/🗺️The Real Detroit Map (2025–present).kmz", 1640]
+    const CARTO_KEY = "cb1_5u7k_1_d76bc33fe22fb09d976fc4a6";
+    const STORAGE_KEY = "wcm_v23_state";
+    const FEED_STORAGE_KEY = "wcm_v18_live_feed";
+    const FEED_INTERVAL_MS = 5 * 60 * 1000;
+    const SESSION_OPEN_MS = Date.now();
+    const LOOKBACK_30M_MS = SESSION_OPEN_MS - 30 * 60 * 1000;
+
+    const STATUS_META = {
+      war: { label: "Active War", color: "#ff2a4b" },
+      civil: { label: "Civil War", color: "#ff8c1a" },
+      conflict: { label: "Armed Conflict", color: "#ffd500" },
+      heat: { label: "Uneasy Heat", color: "#a855f7" },
+      occupied: { label: "Occupied Territory", color: "#f43f5e" },
+      contested: { label: "Contested Stripes", color: "#facc15" }
+    };
+
+    function getZoneLabel(cfg) {
+      if (cfg.status === "contested") {
+        if (cfg.category === "gang") return "Cartel / Gang Stripes";
+        if (cfg.category === "disputed") return "Disputed Stripes";
+      }
+      return (STATUS_META[cfg.status] || STATUS_META.heat).label;
+    }
+
+    /* Country outlines stay hollow/unfilled for cartel/gang nations so yellow stripes only appear on subnational corridors */
+    const DEFAULT_COUNTRIES = {
+      "ukraine": { name: "Ukraine", status: "war", tension: 96, hollow: true, category: "major", center: [48.3794, 31.1656], summary: "Russia–Ukraine war with crisp national border outline; occupied arc renders as one unified borderless stripe region.", factions: ["Ukraine", "Russia"] },
+      "russia": { name: "Russia", status: "war", tension: 90, hollow: true, category: "major", center: [55.7558, 37.6173], summary: "Hollow outline keeps interior open around Donbas, Chechnya, and Kaliningrad; domestic protests marked by dots.", factions: ["Russia", "Ukraine", "Civic Protesters"] },
+      "belarus": { name: "Belarus", status: "heat", tension: 62, hollow: true, category: "major", center: [53.7098, 27.9534], summary: "Border tension and staging posture.", factions: ["Belarus", "NATO Eastern Flank"] },
+      "united states of america": { name: "United States", status: "war", tension: 58, hollow: true, category: "major", center: [39.8283, -98.5795], summary: "Hollow outline for external ops plus tiny metro gang stripe markers and 2026 protests.", factions: ["US Gov", "Opposition / Protesters"] },
+      "united kingdom": { name: "United Kingdom", status: "heat", tension: 48, hollow: true, category: "major", center: [55.3781, -3.4360], summary: "Hollow outline representing coalition support.", factions: ["UK", "NATO"] },
+      "france": { name: "France", status: "heat", tension: 56, hollow: true, category: "protest", center: [46.2276, 2.2137], summary: "Top-3 globally in 2026 protest activity.", factions: ["French Gov", "Unions / Protesters"] },
+      "india": { name: "India", status: "heat", tension: 74, hollow: true, category: "protest", center: [22.9734, 78.6569], summary: "LAC standoff/hotlines with China, Kashmir tensions with Pakistan, and #1 ACLED 2026 civil unrest.", factions: ["Indian Armed Forces", "PLA (China)", "Pakistan", "Protest Movements"] },
+      "china": { name: "China", status: "heat", tension: 73, hollow: true, category: "major", center: [35.8617, 104.1954], summary: "LAC border talks, hotlines, and Taiwan Strait pressure.", factions: ["PLA (China)", "India", "Taiwan"] },
+      "taiwan": { name: "Taiwan", status: "heat", tension: 82, hollow: true, category: "disputed", center: [23.6978, 120.9605], summary: "High-alert maritime/airspace standoff.", factions: ["ROC / Taiwan", "PRC / PLA"] },
+      "iran": { name: "Iran", status: "war", tension: 96, hollow: false, category: "major", center: [32.4279, 53.6880], summary: "2026 US–Israel–Iran War: naval blockade and standoff.", factions: ["Iran / IRGC", "US", "Israel"] },
+      "syria": { name: "Syria", status: "conflict", tension: 75, hollow: false, category: "major", center: [34.8021, 38.9968], summary: "Sectarian violence, ISIS resurgence, and Golan Heights strike risk.", factions: ["Syrian Gov", "ISIS", "Regional Strikes"] },
+      "saudi arabia": { name: "Saudi Arabia", status: "war", tension: 78, hollow: false, category: "major", center: [23.8859, 45.0792], summary: "Air-defense alerts and Yemen border risk.", factions: ["RSAF", "Houthis / Axis"] },
+      "israel": { name: "Israel", status: "war", tension: 95, hollow: false, category: "major", center: [31.0461, 34.8516], summary: "Multi-front active operations and domestic protests.", factions: ["IDF", "Hamas", "Hezbollah"] },
+      "lebanon": { name: "Lebanon", status: "war", tension: 86, hollow: false, category: "major", center: [33.8547, 35.8623], summary: "Southern border talks and Beirut rallies.", factions: ["Hezbollah", "IDF", "Lebanese Gov"] },
+      "yemen": { name: "Yemen", status: "war", tension: 88, hollow: false, category: "major", center: [15.5527, 48.5164], summary: "Houthi siege around Taiz and Red Sea maritime attacks.", factions: ["Houthis", "Yemen Gov"] },
+      "sudan": { name: "Sudan", status: "civil", tension: 94, hollow: false, category: "major", center: [12.8628, 30.2176], summary: "Civil war across Khartoum and Darfur.", factions: ["SAF", "RSF"] },
+      "south sudan": { name: "South Sudan", status: "heat", tension: 71, hollow: true, category: "forgotten", center: [6.8770, 31.3070], summary: "Election delays and faction clashes.", factions: ["SPLM", "Opposition"] },
+      "myanmar": { name: "Myanmar", status: "civil", tension: 89, hollow: false, category: "major", center: [21.9162, 95.9560], summary: "Multi-front civil war.", factions: ["Tatmadaw", "EAOs / PDF"] },
+      "democratic republic of the congo": { name: "DR Congo", status: "conflict", tension: 87, hollow: false, category: "major", center: [-4.0383, 21.7587], summary: "Eastern Kivu/Ituri fighting.", factions: ["FARDC", "M23", "ADF"] },
+      "chad": { name: "Chad", status: "conflict", tension: 72, hollow: false, category: "forgotten", center: [15.4542, 18.7322], summary: "Lake Chad Basin conflict.", factions: ["Chadian Forces", "Boko Haram / ISWAP"] },
+      "mali": { name: "Mali", status: "conflict", tension: 76, hollow: false, category: "forgotten", center: [17.5707, -3.9962], summary: "Sahel jihadist insurgency.", factions: ["Mali Junta", "JNIM", "ISGS"] },
+      "burkina faso": { name: "Burkina Faso", status: "conflict", tension: 78, hollow: false, category: "forgotten", center: [12.2383, -1.5616], summary: "Sahel insurgent attacks.", factions: ["Burkina Forces", "JNIM / ISGS"] },
+      "eritrea": { name: "Eritrea", status: "heat", tension: 70, hollow: true, category: "forgotten", center: [15.1794, 39.7823], summary: "Horn of Africa standoff.", factions: ["Eritrea", "Ethiopia"] },
+      "ethiopia": { name: "Ethiopia", status: "conflict", tension: 78, hollow: false, category: "forgotten", center: [9.1450, 40.4897], summary: "Regional insurgencies and Eritrea border tension.", factions: ["ENDF", "Fano", "Eritrea"] },
+      "thailand": { name: "Thailand", status: "heat", tension: 62, hollow: true, category: "disputed", center: [15.8700, 100.9925], summary: "Disputed border clashes with Cambodia.", factions: ["Thailand", "Cambodia"] },
+      "cambodia": { name: "Cambodia", status: "heat", tension: 62, hollow: true, category: "disputed", center: [12.5657, 104.9910], summary: "Disputed border clashes with Thailand.", factions: ["Cambodia", "Thailand"] },
+      "pakistan": { name: "Pakistan", status: "conflict", tension: 79, hollow: false, category: "major", center: [30.3753, 69.3451], summary: "Durand Line clashes, Balochistan, and Kashmir LoC.", factions: ["Pakistan Forces", "India", "TTP", "BLA"] },
+      "afghanistan": { name: "Afghanistan", status: "conflict", tension: 79, hollow: false, category: "major", center: [33.9391, 67.7100], summary: "Durand Line cross-border violence.", factions: ["Taliban", "Pakistan", "ISIS-K"] },
+      "georgia": { name: "Georgia", status: "heat", tension: 66, hollow: true, category: "breakaway", center: [42.3154, 43.3569], summary: "Hollow outline with Abkhazia/South Ossetia stripes.", factions: ["Georgia", "Russia"] },
+      "moldova": { name: "Moldova", status: "heat", tension: 61, hollow: true, category: "breakaway", center: [47.4116, 28.3699], summary: "Hollow outline with Transnistria exposure.", factions: ["Moldova", "Transnistria"] },
+      "albania": { name: "Albania", status: "heat", tension: 60, hollow: true, category: "protest", center: [41.1533, 20.1683], summary: "2026 Flamingo Revolution & Tirana clashes.", factions: ["Albanian Gov", "Students / Opposition"] },
+      "mexico": { name: "Mexico", status: "heat", tension: 76, hollow: true, category: "gang", center: [23.6345, -102.5528], summary: "Country fill removed; only cartel corridor stripe zones remain.", factions: ["Sinaloa Cartel", "CJNG", "Gulf / CDN"] },
+      "haiti": { name: "Haiti", status: "heat", tension: 89, hollow: true, category: "gang", center: [18.9712, -72.2852], summary: "Country fill removed; only gang corridor stripe zones remain.", factions: ["Viv Ansanm", "HNP / MSS"] },
+      "colombia": { name: "Colombia", status: "heat", tension: 68, hollow: true, category: "gang", center: [4.5709, -74.2973], summary: "Country fill removed; only narco corridor stripe zones remain.", factions: ["ELN", "FARC Dissidents", "Clan del Golfo"] },
+      "ecuador": { name: "Ecuador", status: "heat", tension: 67, hollow: true, category: "gang", center: [-1.8312, -78.1834], summary: "Country fill removed; only coastal trafficking stripe zones remain.", factions: ["Los Choneros", "Los Lobos"] },
+      "venezuela": { name: "Venezuela", status: "heat", tension: 65, hollow: true, category: "disputed", center: [6.4238, -66.5897], summary: "Hollow outline over Essequibo dispute.", factions: ["Venezuela", "Guyana"] },
+      "el salvador": { name: "El Salvador", status: "heat", tension: 54, hollow: true, category: "gang", center: [13.7942, -88.8965], summary: "Country fill removed.", factions: ["Gov", "MS-13 / Barrio 18"] },
+      "brazil": { name: "Brazil", status: "heat", tension: 66, hollow: true, category: "gang", center: [-14.2350, -51.9253], summary: "Country fill removed; only urban faction stripe zones remain.", factions: ["PCC", "Comando Vermelho"] },
+      "jamaica": { name: "Jamaica", status: "heat", tension: 60, hollow: true, category: "gang", center: [18.1096, -77.2975], summary: "Country fill removed.", factions: ["JCF", "Clans"] },
+      "sweden": { name: "Sweden", status: "heat", tension: 49, hollow: true, category: "gang", center: [60.1282, 18.6435], summary: "Hollow outline for Stockholm/Malmö networks.", factions: ["Police", "Rival Networks"] },
+      "mozambique": { name: "Mozambique", status: "conflict", tension: 72, hollow: false, category: "forgotten", center: [-18.6657, 35.5296], summary: "Cabo Delgado insurgency.", factions: ["FADM", "ASWJ"] }
+    };
+
+    const DEFAULT_SUBNATIONAL = {
+      alberta: { name: "Alberta (Independence)", status: "heat", tension: 38, hollow: true, category: "breakaway", center: [53.9333, -116.5765], summary: "Sub-national autonomy movement inside Canada.", factions: ["Sovereignty Groups", "Federal Gov"], coords: [[48.9967, -120.0010], [48.9967, -110.0040], [60.0000, -110.0040], [60.0000, -120.0010]] },
+
+      ukraine_occupied_arc: {
+        name: "Ukraine Occupied Arc (Unified)",
+        status: "occupied",
+        tension: 96,
+        hollow: false,
+        category: "major",
+        center: [46.85, 35.85],
+        summary: "Single unified occupied flank from southern Kherson & Crimea across Zaporizhzhia, Donetsk, and Luhansk.",
+        factions: ["Russia", "Ukraine"],
+        coords: [
+          [44.45, 33.85], [45.18, 32.68], [45.95, 33.55], [46.15, 32.65],
+          [46.88, 32.85], [47.48, 34.95], [48.45, 37.05], [49.65, 38.15],
+          [49.55, 39.95], [48.25, 39.75], [47.78, 38.25], [47.25, 36.95], [45.32, 36.45]
+        ]
+      },
+
+      /* Americas Cartel & Gang Corridors (only these render yellow stripes) */
+      sinaloa_cartel: { name: "Sinaloa & Sonora Corridor (Cartel)", status: "contested", tension: 81, hollow: false, category: "gang", center: [25.2, -107.6], summary: "Faction clashes and trafficking routes.", factions: ["Sinaloa Factions", "Security Forces"], coords: [[30.8, -112.4], [30.6, -109.3], [23.8, -106.3], [24.0, -109.0]] },
+      michoacan_cjng: { name: "Michoacán, Jalisco & Guanajuato (CJNG)", status: "contested", tension: 82, hollow: false, category: "gang", center: [19.9, -102.2], summary: "Contested Tierra Caliente & Bajío corridors.", factions: ["CJNG", "Carteles Unidos"], coords: [[21.3, -104.5], [21.2, -100.7], [18.4, -101.0], [18.5, -103.3]] },
+      tamaulipas_border: { name: "Tamaulipas Border Plaza (Cartel)", status: "contested", tension: 78, hollow: false, category: "gang", center: [24.8, -98.7], summary: "Border plaza and smuggling corridors.", factions: ["Gulf Factions", "CDN"], coords: [[26.2, -99.9], [25.8, -97.4], [22.9, -98.0], [23.5, -99.4]] },
+      port_au_prince_gangs: { name: "Port-au-Prince & Artibonite (Gangs)", status: "contested", tension: 91, hollow: false, category: "gang", center: [18.62, -72.35], summary: "Metro and highway corridors.", factions: ["Viv Ansanm", "HNP / MSS"], coords: [[19.15, -72.70], [19.10, -72.10], [18.42, -72.12], [18.46, -72.64]] },
+      cauca_catatumbo_narco: { name: "Cauca & Catatumbo (Narco/Armed)", status: "contested", tension: 75, hollow: false, category: "gang", center: [3.2, -76.5], summary: "Contested narco stripes.", factions: ["ELN", "FARC Dissidents"], coords: [[8.5, -73.5], [8.3, -72.6], [2.1, -75.8], [2.3, -77.4]] },
+      guayaquil_gangs: { name: "Guayaquil & Coast (Gangs)", status: "contested", tension: 74, hollow: false, category: "gang", center: [-2.18, -79.92], summary: "Port and coastal trafficking routes.", factions: ["Los Choneros", "Los Lobos"], coords: [[-1.0, -80.2], [-1.1, -79.5], [-2.9, -80.1], [-2.8, -79.6]] },
+      rio_cv_gangs: { name: "Rio de Janeiro / CV Front", status: "contested", tension: 73, hollow: false, category: "gang", center: [-22.85, -43.35], summary: "Metropolitan favela and transit fronts.", factions: ["Comando Vermelho", "BOPE"], coords: [[-22.52, -43.82], [-22.52, -42.98], [-23.02, -43.05], [-23.02, -43.75]] },
+      sp_pcc_hub: { name: "São Paulo / PCC Logistics", status: "contested", tension: 64, hollow: false, category: "gang", center: [-23.55, -46.63], summary: "Contested syndicate stripes.", factions: ["PCC", "Police"], coords: [[-23.1, -47.2], [-23.1, -46.1], [-24.0, -46.2], [-24.0, -47.1]] },
+      kingston_gangs: { name: "Kingston & St. Catherine (Gangs)", status: "contested", tension: 68, hollow: false, category: "gang", center: [18.01, -76.79], summary: "Contested garrison stripes.", factions: ["JCF", "Local Gangs"], coords: [[18.20, -77.05], [18.18, -76.62], [17.90, -76.65], [17.92, -77.02]] },
+      northern_triangle_gangs: { name: "Northern Triangle Transit (Maras)", status: "contested", tension: 69, hollow: false, category: "gang", center: [14.8, -88.5], summary: "Contested transit stripes.", factions: ["Pandillas", "Forces"], coords: [[15.8, -90.6], [15.7, -86.6], [13.8, -87.0], [13.9, -90.4]] },
+      rosario_narco: { name: "Rosario Narco Corridor", status: "contested", tension: 62, hollow: false, category: "gang", center: [-32.95, -60.64], summary: "Contested narco stripes.", factions: ["Los Monos", "Forces"], coords: [[-32.5, -61.2], [-32.5, -60.1], [-33.4, -60.2], [-33.4, -61.1]] },
+
+
+      stockholm_malmo_gangs: { name: "Stockholm–Malmö Gang Networks", status: "contested", tension: 53, hollow: true, category: "gang", center: [59.33, 18.06], summary: "Hollow outline for gang networks.", factions: ["Police", "Rival Networks"], coords: [[60.1, 16.8], [60.0, 19.0], [55.4, 12.6], [55.8, 14.3]] },
+
+      /* Non-Cartel Disputed Zones */
+      aksai_chin_contested: { name: "Aksai Chin / LAC (Disputed)", status: "contested", tension: 76, hollow: false, category: "disputed", center: [34.8, 79.2], summary: "Non-cartel Sino-Indian disputed border stripes.", factions: ["China (PLA)", "India"], coords: [[36.0, 77.8], [35.9, 80.4], [33.9, 80.1], [34.0, 78.0]] },
+      kashmir_contested: { name: "Kashmir (Disputed LoC)", status: "contested", tension: 84, hollow: false, category: "disputed", center: [34.2, 75.5], summary: "Non-cartel disputed Line of Control stripes.", factions: ["India", "Pakistan"], coords: [[35.8, 74.2], [35.6, 77.5], [33.5, 77.0], [33.4, 74.4]] },
+      essequibo_contested: { name: "Essequibo (Disputed)", status: "contested", tension: 69, hollow: false, category: "disputed", center: [6.4, -59.8], summary: "Non-cartel territorial dispute stripes.", factions: ["Guyana", "Venezuela"], coords: [[8.1, -60.4], [7.6, -58.7], [4.5, -58.9], [5.0, -60.9]] },
+      westernsahara: { name: "Western Sahara (Disputed)", status: "contested", tension: 67, hollow: true, category: "disputed", center: [24.21, -12.88], summary: "Non-cartel Polisario vs Morocco berm friction.", factions: ["Polisario", "Morocco"], coords: [[27.6, -13.2], [27.6, -8.7], [21.3, -12.5], [20.8, -17.0]] },
+
+      abkhazia_occ: { name: "Abkhazia (Occupied)", status: "occupied", tension: 74, hollow: false, category: "breakaway", center: [43.00, 41.02], summary: "Occupied coastal stripes.", factions: ["Russia / Abkhazia", "Georgia"], coords: [[43.62, 40.05], [43.45, 42.05], [42.65, 41.65], [42.95, 40.25]] },
+      south_ossetia_occ: { name: "South Ossetia (Occupied)", status: "occupied", tension: 72, hollow: false, category: "breakaway", center: [42.25, 44.00], summary: "Occupied sector stripes.", factions: ["Russia / S. Ossetia", "Georgia"], coords: [[42.75, 43.45], [42.72, 44.65], [42.05, 44.50], [42.05, 43.55]] },
+      chechnya: { name: "Chechnya", status: "heat", tension: 64, hollow: true, category: "breakaway", center: [43.3180, 45.6981], summary: "North Caucasus security tension.", factions: ["Local Forces", "Kremlin"], coords: [[43.88, 45.05], [43.92, 46.55], [43.30, 46.65], [42.68, 45.85], [42.72, 45.10], [43.28, 44.85]] },
+      kaliningrad: { name: "Kaliningrad (Suwałki Gap)", status: "heat", tension: 78, hollow: true, category: "major", center: [54.7104, 20.4522], summary: "Baltic exclave standoff.", factions: ["Russia", "NATO"], coords: [[55.28, 19.65], [55.25, 22.85], [54.32, 22.78], [54.35, 19.62]] },
+      kurdistan: { name: "Kurdistan Region", status: "conflict", tension: 71, hollow: true, category: "breakaway", center: [36.4, 44.0], summary: "Cross-border autonomy and tensions.", factions: ["Peshmerga", "SDF"], coords: [[37.6, 42.3], [37.9, 44.8], [36.8, 45.6], [35.2, 45.5], [35.0, 43.4], [36.3, 41.8]] },
+      transnistria: { name: "Transnistria", status: "heat", tension: 67, hollow: true, category: "breakaway", center: [46.84, 29.64], summary: "Breakaway strip.", factions: ["Transnistria", "Moldova"], coords: [[48.10, 28.60], [47.95, 29.15], [46.55, 29.95], [46.45, 29.55], [47.80, 28.45]] },
+      balochistan: { name: "Balochistan", status: "conflict", tension: 69, hollow: true, category: "forgotten", center: [28.49, 65.09], summary: "Separatist insurgency belt.", factions: ["BLA", "State Forces"], coords: [[31.2, 60.9], [31.5, 69.5], [25.2, 66.8], [25.1, 61.5]] }
+    };
+
+
+    const DEFAULT_GANG_AREAS = [{"name": "(WIP) 2026 Fully detailed map of Cleveland and surrounding areas gang map", "coords": [41.4993, -81.6944], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1a3vq_epf5x8xi_Ja8OvUqWaWb7PUkas"}, {"name": "12th street players", "coords": [41.867, -87.742], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1cRijcUDHJo779SH65XPDYDoTRj3D60s"}, {"name": "1978 HollywoodCentral LA gang map", "coords": [34.0928, -118.3287], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1A65iuyI1WtfD0sxiO2t6-y0vzEu5Opk"}, {"name": "2025 North Shore  Essex County Hoods", "coords": [42.4668, -70.9495], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1-S-SmELYnQ9BZDFZcH63j2tG2FXA35o"}, {"name": "2026 Northern Cali Gang Map (W.I.P)", "coords": [38.5816, -121.4944], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1kRpKoRnzIDDFsSHhMbiqLYDPjoLimSw"}, {"name": "804 Richmond Gang Map (And VA)", "coords": [37.5407, -77.436], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1R1iKEOMVis6dwCLaMzPZNzLrItPnkVU"}, {"name": "Accurate LA hood Map", "coords": [34.0522, -118.2437], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1WbrPVFxfNCeC_eoqvZSibp6JPt-95RU"}, {"name": "Akron Hood  gang map 2025", "coords": [41.0814, -81.519], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1gLvWmwoxOEHiB0zxMfl4oE3gQS3btoI"}, {"name": "Akron OH Gang Map", "coords": [41.086, -81.525], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1GiU79LYuwgM6gSbZTfv5wTnEzNzMgAM"}, {"name": "All California Gangs Read Bio", "coords": [36.7783, -119.4179], "url": "https://www.google.com/maps/d/u/0/viewer?mid=11J2qp7fWg5lpZAbCm0UfyUqGCBXzIwc"}, {"name": "Antelope Valley Gangs", "coords": [34.6868, -118.1542], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1rcRudbHHF12ZR72g_cJE7WmEP_XrviY"}, {"name": "Arizona Hood and Gang Map 2025(WIP)", "coords": [33.4484, -112.074], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1-KAOM1xPVIaXDWW76UPdykHd5g9CgWU"}, {"name": "Arizona HoodGang Map", "coords": [33.4152, -111.8315], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1vxb8-74bckZtXLVIsNmgqimi6hsuqsU"}, {"name": "Arkansas  Gang Map", "coords": [34.7465, -92.2896], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1TVjBt4oix5hPdKKuxWkc0Qq5U-vaay0"}, {"name": "BanginInArkansas Map", "coords": [34.72, -92.35], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1QPFOtqTcgseCoSdT5NiSdgMgSfWaG3w"}, {"name": "Basingstoke gang map", "coords": [51.2665, -1.0876], "url": "https://www.google.com/maps/d/u/0/viewer?mid=12Ka16_RlbERS8V_Mhl80eC9XWeZjpg8"}, {"name": "Belfast Paramilitary Map", "coords": [54.5973, -5.9301], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1wOYUv672MtpHMFK5mtmBcGWfxN-HWYw"}, {"name": "Belgrade Gangs 2025", "coords": [44.7866, 20.4489], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1E-VgGXXCWOgaZAcpPXP6hsZGHfd7E84"}, {"name": "Bell Gardens Gangs", "coords": [33.9653, -118.1515], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1zmd_0J09KJ6iGakZ79uqTg6ZE92Zkjk"}, {"name": "Better minnesotatwin cities gang map", "coords": [44.9778, -93.265], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1TgUVygniinqQayP8QSMeHzOFhsUK_-c"}, {"name": "Birmingham Firearm Incidents Map", "coords": [52.4862, -1.8904], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1aE1NsLgZ3JHfcSdElvZqfka2tC45p0s"}, {"name": "Birmingham Incidents Map V2 (WIP)", "coords": [52.48, -1.9], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1SQByPmCOcf0B3SjQ0OvBb1pXQ_MQI_U"}, {"name": "Black Country and Birmingham Gun Crime Map + GangDrill Map", "coords": [52.517, -2.073], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1kQHvg-Ah4cqLu7l3pu1fmud5EKe7DsI"}, {"name": "Black and Asian Gangs of Los Angeles", "coords": [34.01, -118.29], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1cX12lxJTJjejUQxTYFCE1N5TtkbX9Tk"}, {"name": "Boston Gang Map (North Shore)", "coords": [42.3601, -71.0589], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Noggin7zP2dkZ6bFjqjqKuuQapjkam8"}, {"name": "Boston Map", "coords": [42.32, -71.08], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1z6pgS-nMGG9K-nDdntZHl921-bgurbo"}, {"name": "Brockton, MA Hood Map", "coords": [42.0834, -71.0184], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1n8K86zp57IlTPXh4LHTrK7wIbfjkw8s"}, {"name": "Bronx  Manhattan Gang Map", "coords": [40.8448, -73.8648], "url": "https://www.google.com/maps/d/u/0/viewer?mid=10aX-085ds3aBqHWgc5jv4qz-cM4AGfw"}, {"name": "Bryan-College Staion Gang Map", "coords": [30.6744, -96.37], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1N49iz2njalrND95xOnkT3242dbh6wp4"}, {"name": "Budapest Gangs", "coords": [47.4979, 19.0402], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1BsCpC9WiPbr5nLdDwmT5hJEx0Tc3xaM"}, {"name": "Buffalo gangs", "coords": [42.8864, -78.8784], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1D2n88UZqyTq4teSmXs7yfPvTMcqgeMQ"}, {"name": "CINCINNATI HOOD MAP 2024 dec", "coords": [39.1031, -84.512], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1ABk4qgy_SvLa0WeKwxPtx36SaTxM5is"}, {"name": "Calabria map", "coords": [38.9098, 16.5941], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1M6vbNhcnjMus9vnp4uyMdX84G2qry-U"}, {"name": "Cali Hood Map", "coords": [34.0, -118.25], "url": "https://www.google.com/maps/d/u/0/viewer?mid=197WVL9VV-47asWTJ_ohbBJBpB_8udBA"}, {"name": "Campbelltown Gangs Map", "coords": [-34.065, 150.8142], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1hvOBFwM2jPzzNyWAb05j3IZmcTIcWS0"}, {"name": "Canada GangHood Map", "coords": [43.6532, -79.3832], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1mSCRN4Il_dK-JZdlZohreHA7m7E-z7M"}, {"name": "Cape Cod MA Gangs", "coords": [41.6688, -70.2962], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Cf-1DgsP_ZnaowN1e-f5GKlxJnAoL6k"}, {"name": "Cheyenne Wyoming Gang Map", "coords": [41.14, -104.8202], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1EE9zAJAP-l2Ut8Mt8O_zhyWzYeGG6KM"}, {"name": "Chicago Hoods Map", "coords": [41.8781, -87.6298], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1QaVwZp2VODJpENaIKfA3AOKyTesAR3o"}, {"name": "Chicago Rare Breeds", "coords": [41.82, -87.66], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1xe7X8O0tiDRdJUNqG8IHEkcYaqyQOSs"}, {"name": "Colorado Gangs Map (read description) (1)", "coords": [39.7392, -104.9903], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1VR7J6KcB7znhrdF8B7MaixK1snOp68s"}, {"name": "Colorado Gangs Map (read description)", "coords": [39.745, -104.98], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1VR7J6KcB7znhrdF8B7MaixK1snOp68s"}, {"name": "Colorado Gangs Map", "coords": [39.73, -105.0], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1VR7J6KcB7znhrdF8B7MaixK1snOp68s"}, {"name": "Colorado Springs Gangs", "coords": [38.8339, -104.8214], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1S4T1Zq8Vj2K9TG7FNQ0dq-6K8sO-8yA"}, {"name": "Colorado", "coords": [39.5501, -105.7821], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1V73eIcBNqPWDKOQ0yZwoDbCnKgkeZDo"}, {"name": "Columbus GA Gang Map", "coords": [32.461, -84.9877], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1i_2XP-wYff6p8A_bfUweGAHOzR3ccWY"}, {"name": "Copy of Charlotte Nc hoods", "coords": [35.2271, -80.8431], "url": "https://www.google.com/maps/d/u/0/viewer?mid=17P4QKBo8AkbAfXJ5k3W8qujUfLxlUME"}, {"name": "Copy of MAPA DO CANAL DIRETO DO MIOLO", "coords": [-12.9714, -38.5014], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Lr-RUToa_Jwz2GxwohAbi5wriZKaHSE"}, {"name": "Copy of Memphis & Little Rock Gang Map", "coords": [35.1495, -90.049], "url": "https://www.google.com/maps/d/u/0/viewer?mid=124RuO9obyAoyi7F7NOvFt4kRJKvUR-k"}, {"name": "Dallas GangHood Map 2025-26", "coords": [32.7767, -96.797], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ix02Drev5_zA1fNZcQew0JEtHCtt29I"}, {"name": "Dayton Gang Map (Work In Progress)", "coords": [39.7589, -84.1916], "url": "https://www.google.com/maps/d/u/0/viewer?mid=12pZ9z1XbD7MV9cWTuhRZWNcHErC-WIY"}, {"name": "Detailed Atlanta Map 2025", "coords": [33.749, -84.388], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1hMEvQwd1n9Jccxsy-1LzhwozIXkzpz8"}, {"name": "Dublin Gang Map", "coords": [53.3498, -6.2603], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1MSwQkV1CdYwV1iYhHF28NNeaXXpFERA"}, {"name": "East Side Las VegasWhitney Gang Map", "coords": [36.103, -115.041], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1dCajnOBnZ8D-OGz85s9mzZxTeVpLPfU"}, {"name": "El Paso Gangs", "coords": [31.7619, -106.485], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1wmCev5_CuJzqBGQF6L6R31ezpUMJCVY"}, {"name": "Everett Gangs", "coords": [47.979, -122.2021], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1DVJi-ZN01zv91rTEOJUX5cCTdcYXPY8"}, {"name": "Flint Hood Map 2024", "coords": [43.0125, -83.6875], "url": "https://www.google.com/maps/d/u/0/viewer?mid=16Qx5vJV9Jup0cHQPMbi_juhsUS1sYeU"}, {"name": "Florida Hoods Map", "coords": [27.6648, -81.5158], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1DejsgPLPc8-EINnttTwOBvGQ1houopo"}, {"name": "Florissant Gang Map", "coords": [38.7892, -90.3226], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1K-RbxF0-XjBBYv4LMbiTSGW3qYAO9xE"}, {"name": "Fort Valley GA Gang Map", "coords": [32.5538, -83.8874], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Cm2NEzcSRVqe6AvZU9ZgmFsP4hJWVa0"}, {"name": "Fort Worth Texas gangshoods map", "coords": [32.7555, -97.3308], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1FrYwvQDXWhjKSpxN0G2Sr6LJ38kfyEE"}, {"name": "French GangsHoods", "coords": [48.8566, 2.3522], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1bnrZgn9JHGP2sYyxHI7MZ1Ac9I2jqBs"}, {"name": "Fresno Gang Map 2.0", "coords": [36.7378, -119.7871], "url": "https://www.google.com/maps/d/u/0/viewer?mid=13S-qcnhD1pvXGpLM2cQdP6NjNcUDvMI"}, {"name": "Gang Map 2026", "coords": [39.8283, -98.5795], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1cWVM-592_KwcqeimCF-S6QZbFdIgysIX"}, {"name": "Gangs Belgium And NL (AND EU)", "coords": [50.8503, 4.3517], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ha2F-Qnd5od33EdZLBlEzwyCiHmJ7g0"}, {"name": "Gangs Of Nevada 2027", "coords": [38.8026, -116.4194], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1Z3bVoRqaJ65LrCnqEqYtWDMq5X9VIaw"}, {"name": "Gangs of Los Angeles (2026)", "coords": [34.0407, -118.2468], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ul5yqMj7_JgM5xpfOn5gtlO-bTk"}, {"name": "Georgia Map 2026", "coords": [32.1656, -82.9001], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1dZm-i6F9QCMpKKer43T7-n8nNNEm5o8"}, {"name": "Greater Houston Area Gang Map (2025)", "coords": [29.7604, -95.3698], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1qDqsMqYIm8J81GvVNTgAXECouJZr6cY"}, {"name": "Hagerstown [Aka Mini Baltimore] hood map", "coords": [39.6418, -77.72], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1DuqvFDJw5HyBuPREY5ZTiZGYv1_WNCA"}, {"name": "Hampshire gang map", "coords": [50.9097, -1.4044], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1HHZIdmM0S1fQoDaBl2-jPVUK_Xz-cFk"}, {"name": "HaywardThe Haystack", "coords": [37.6688, -122.0808], "url": "https://www.google.com/maps/d/u/0/viewer?mid=18jO2iOKHLdC8RqMWR4AiByFiedkftm0"}, {"name": "Hemetsan ja gang map", "coords": [33.7475, -116.9719], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1z1KLZ0a9J7iAJbMv-NY4NqyDLyxMWQ8"}, {"name": "High Desert Gangs & Hoods 2.0", "coords": [34.5362, -117.2912], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1PLK6unTSemH0RhBd8OSnBLjChSOBVpc"}, {"name": "High desert hood map", "coords": [34.5, -117.35], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1wGZdFfXLeQ_b9DOcFiJ3qmUlp-GLkTo"}, {"name": "Houston TX", "coords": [29.78, -95.39], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1cDTZl8qfkpYchMe2CrFTyKLIhLmO8Bc"}, {"name": "IE Blood and Crip Gang Map", "coords": [34.1083, -117.2898], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1_ITBQC8z-U4BLK4NCE4PtiVmX6JnToA"}, {"name": "Idaho Gang Map", "coords": [43.615, -116.2023], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ofKf-JLdHTF0POiwa-e5DwMZ5kFKzrY"}, {"name": "Indianapolis Gang Map", "coords": [39.7684, -86.1581], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1rcuziIt60yeAXQ3TIqP0AKKXzu2cvQM"}, {"name": "Inland Empire Gang Map", "coords": [34.0633, -117.6509], "url": "https://www.google.com/maps/d/u/0/viewer?mid=17uF_mkuBiEH8UAxgXh8ra7-5oiM53QY"}, {"name": "Joliet IL Hood Map", "coords": [41.525, -88.0817], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1Yg_xeNFQ6eLtBrYRRdkhyxhts1E4y1A"}, {"name": "King County", "coords": [47.548, -121.9836], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1tcFWk6EepfLfqDb-cfmEt7b8bpSWkzk"}, {"name": "Kissimmee Hood Map", "coords": [28.292, -81.4076], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1aC9gTplKpEDLvw16DpKV9jBZLmK44F4"}, {"name": "LATEST TENNESSEE HOOD MAP", "coords": [35.5175, -86.5804], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1VvXOw9nbESPw8ILH4Nxk5YPePaGb9Rg"}, {"name": "Las Vegas Hoods nd Gangs 2025", "coords": [36.1699, -115.1398], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1mNSm43BMN1M4Dg9LBN69dvdnOAb8GwU"}, {"name": "Leeds  West Yorkshire Gang Map", "coords": [53.8008, -1.5491], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1jvDfjls84ZhHYcGePyNSLGma97O25vc"}, {"name": "Lewisboro New York Gang Map", "coords": [41.2737, -73.5721], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1rXaiYAO4hxYIUjnOX18owktGvzTbR6g"}, {"name": "Liverpool Gang Map", "coords": [53.4084, -2.9916], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1__yODR2bNFU27ZLnVsRzZQ48K7u0ynbN"}, {"name": "London Gang Map", "coords": [51.5072, -0.1276], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Ublk5Z0wkiSUhD6KXUXe8uYDBoc"}, {"name": "Long Beach gang map", "coords": [33.7701, -118.1937], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1b7W-7DXThcf0xKDIK3YX7pRgCVlh4JM"}, {"name": "Los Angeles Cliques Map", "coords": [34.06, -118.26], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Mb87-H8cW4tF5s-A87Rr1evTpyovymo"}, {"name": "Louisiana Gang Map", "coords": [30.9843, -91.9623], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Z8KHzTlEpOJfcLnbQpmp_Wqfyw3jv5VR"}, {"name": "Louisville gang map(Not Finished)", "coords": [38.2527, -85.7585], "url": "https://www.google.com/maps/d/u/0/viewer?mid=16rX5OLcQ7AHmR1z49oIibsPP0e9izQg"}, {"name": "MANHATTAN GANGS", "coords": [40.7831, -73.9712], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1qVKdGAWKYNWUnp2AACUwUQnowCT2LgU"}, {"name": "MIlwaukee Gangs", "coords": [43.0389, -87.9065], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1wfD1Phv0ih3RsJ2FMN3Ty8PyltvVnnI"}, {"name": "Manhattan, New York, Hood Map", "coords": [40.79, -73.95], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1H8hnYzWAnXDHWINs9VEOSzJzUGY6wzM"}, {"name": "Map of Kansas gangs (2024)", "coords": [37.7191, -97.3146], "url": "images/icon-1.png"}, {"name": "Mawyood,Cudahy & Bell Gangs", "coords": [33.987, -118.1853], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1XDlwTt9_ZrC8qSJyQVfQ7irGlBcBV4M"}, {"name": "Metropolitan City Hood Gang Map 2024", "coords": [40.7128, -74.006], "url": "https://www.google.com/maps/d/u/0/viewer?mid=10Tkko9O4AaOhJOR_HRDbrV_xltyGePo"}, {"name": "Michigan Gang Map 2024", "coords": [42.7325, -84.5555], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1CqZGEDsnlpF0z7TZy8oGtxHo0q9uqNg"}, {"name": "Modesto Gangs", "coords": [37.6391, -120.9969], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1u2f8RoU6uFxknyxeAFRCGB0MgqzwldI"}, {"name": "Montana Gang Map", "coords": [46.8797, -110.3626], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Kq_aeo7etyzCLHGoKONN_j6KVQPFSYc"}, {"name": "Montclair Gangs", "coords": [34.0775, -117.6898], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1TPL76eaVFRQ_ARbnk5tupXBxqZueQDg"}, {"name": "MovalMoreno Valley", "coords": [33.9425, -117.2297], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ab1sP_DgLPktXhxdVaXP2Gxd9gTmWkY"}, {"name": "NC Gang Map (WIP)", "coords": [35.7596, -79.0193], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1hIPA39hMFXdy-vZq750xtOUy-TKxHdM"}, {"name": "NJ Gang Map 2026", "coords": [40.0583, -74.4057], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1-mI6zdboABFru1O-PtM86cIgkDJaWck"}, {"name": "NL Gangs", "coords": [52.3676, 4.9041], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1yTULajHWRrg1clxRz8KqfW6raUf8f4M"}, {"name": "NYC Gang Map (Ouu Oou)", "coords": [40.72, -73.99], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Fr4OjcW568yje_vPZKZm8zh_AJLs1LY"}, {"name": "NYC Gang Map 14.5", "coords": [40.73, -73.98], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1AYIH4C3UIwvFrXfnJ3siQwXjhgYLFK8"}, {"name": "NYC Gang Map 4.0, New Jersey Gang Map", "coords": [40.7357, -74.1724], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1fIH0SXa4Ckwnm3UM0mbNBbUilm7q5vA"}, {"name": "Nevada hoodsGang politics map", "coords": [36.175, -115.15], "url": "https://www.google.com/maps/d/u/1/viewer?mid=16TMTzOwgizWg6sYl9LFTou4wEzDdY_g"}, {"name": "New Bedford MA", "coords": [41.6362, -70.9342], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1xwqShOWQkrIZDyoUOzoOem-gbhxioXY"}, {"name": "New Mexico Hoods", "coords": [35.0844, -106.6504], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1SFQRyhpYlhdLmm__iNIUKDSZz9TsGgc"}, {"name": "New Orleans Gang Map", "coords": [29.9511, -90.0715], "url": "https://www.google.com/maps/d/u/0/viewer?mid=140QX7JC_3kRX2Ix_CNFGEY0m57l-EFE"}, {"name": "New Orleans Gangs", "coords": [29.96, -90.08], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1zeodrS0XnUt8IximIS9-pmx7OR8Dl8A"}, {"name": "New York Mafia turf map, based on social clubs", "coords": [40.7195, -73.997], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ST5LZKEJWfHksU8Pf8o-v9sWCRSWhuA"}, {"name": "Norcal gang map", "coords": [38.55, -121.5], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1TYvBrH84996jX-HdMTWnUv_41pkJsac"}, {"name": "North West Arkansas Gangs", "coords": [36.0626, -94.1574], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1MGUO0W65QF8mqjy8wKJutUT9afCHkkM"}, {"name": "Northern Co", "coords": [40.5853, -105.0844], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1L650jfPogntgNLHbSXWab3yzreCCHWU"}, {"name": "Northwest Gangmap", "coords": [45.5152, -122.6784], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1G4Hg33kfOtqipGUZ6uqW5RCNFpLILIQ"}, {"name": "OG Tucson Hood Map", "coords": [32.2226, -110.9747], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Sn8G9poz3b_L0LYwHMZvVTovh1vcewg"}, {"name": "Official Colorado Hood Map 2025", "coords": [39.75, -105.01], "url": "https://www.google.com/maps/d/u/0/viewer?mid=16HPGFfsX6G1hc1i3CDxtplcMmQo5DqQ"}, {"name": "Official Fort Wayne Gang Map not updated", "coords": [41.0793, -85.1394], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1e0avW7RxhQ_-tPxLsJXLug526AhNbUA"}, {"name": "Ottawa Hills, Ohio Gang Map", "coords": [41.6642, -83.6355], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1e9Z90pqstm-Y0mb5BpGpXIdzFPdvUY0"}, {"name": "Oxnard gang map (not complete yet)", "coords": [34.1975, -119.1771], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1JCEIFQ56PBL28Tbex8BzrzUAO2PnBQc"}, {"name": "PNW Gangs Map", "coords": [47.6062, -122.3321], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1NP1Tsg2TnHLR_r2aPxIGvuRrCsEnxXg"}, {"name": "PatersonPassaic Gang Map", "coords": [40.9168, -74.1718], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1zzHAAX4wZtx1HF8khp-Q0d6TLL3dnw0"}, {"name": "Philippines Hood Map 2024", "coords": [14.5995, 120.9842], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1bSyQYJ1eeOF-u3kOqxbaBV8d2GX2FDI"}, {"name": "Philly.Wiki", "coords": [39.9526, -75.1652], "url": "https://www.google.com/maps/d/u/0/viewer?mid=170j6JIjSRYraeh1xGf-auKlR6HnRuBo"}, {"name": "Phoenix OG Hood Map", "coords": [33.44, -112.08], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1jvgHqi5rw6wmJexfJm47yPYzdWF2D6U"}, {"name": "Pine Ridge SD Gang map", "coords": [43.0255, -102.5563], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1_RHxCvJ57et8ER3phQQ527p1ca_3iQM"}, {"name": "Rare Breeds (Unique Los Angeles Gang Map)", "coords": [34.03, -118.28], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1g9ahx4brWcWVRUJ9e8_QU84g7DM"}, {"name": "Rhode Island Gang Map", "coords": [41.824, -71.4128], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1V4CL-F-bHDL5ikmx3I4x5zu5uJT6wDM"}, {"name": "Rhode Island Hood Map", "coords": [41.83, -71.42], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1LKiqWbgSribxs45cSR2_NDLMIK2v-aU"}, {"name": "Rocky Mount Hoods", "coords": [35.9382, -77.7905], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Rs18XVZsjWShLwMzxiSe3LAt_sikwws"}, {"name": "STL MAP  Hoods  St. Louis.  Missouri  hood map", "coords": [38.627, -90.1994], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1BlP8dWqpsrwljeqkQGarSa57mbzJfq0"}, {"name": "Salinas Gangs", "coords": [36.6777, -121.6555], "url": "https://www.google.com/maps/d/u/0/viewer?mid=116M2rG0KedwpT555A6DD09YdI92zzFg"}, {"name": "San Antonio Gangs & Hoods", "coords": [29.4241, -98.4936], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1NWzz94sgahzwKrzOPoGDse0RzB22-nI"}, {"name": "San Jose Gang Map", "coords": [37.3382, -121.8863], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1hkBmKQoTjaWf75EydrFeVIg3luegdWM"}, {"name": "San Jose Map", "coords": [37.345, -121.895], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1hYJ6G7rdTmVoGRhIq-xNlJgopKWOT8c"}, {"name": "San Salvador Gangs", "coords": [13.6929, -89.2182], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1Bt2y_Spjs56o_YIair8v_nLcACTDqfo"}, {"name": "Savannah Gang map", "coords": [32.0809, -81.0912], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1cNrEz9bkiK-rF52E4uIS2Zi3EptwwAQ"}, {"name": "Snohomish county gang map", "coords": [47.97, -122.12], "url": "https://www.google.com/maps/d/u/0/viewer?mid=19bSrvr7l8d8GOWsGvwDjCybiq3YjvJI"}, {"name": "Spanish Lake Gang Map", "coords": [38.7867, -90.2284], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ANIlJLbM0M4XCYsHcJAiq0tVBB5-p38"}, {"name": "Springfield MA, gang map", "coords": [42.1015, -72.5898], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1AS7_0p8CwdNaXRjqFO52oB7Gke-cpmE"}, {"name": "Springfield, MA Gang Map", "coords": [42.106, -72.595], "url": "https://www.google.com/maps/d/u/0/viewer?mid=123HsdVHiQQ59nsYH_hSCq-s6h3avMrU"}, {"name": "Stockton Gang Map (Highway 99)", "coords": [37.9577, -121.2908], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1SkfksEzFz1sRCngrizjurx0jPLmpsrg"}, {"name": "Stockton Gangs", "coords": [37.962, -121.295], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1U0tcWYM6SWU3vvqofPYnKdPOB4Ox4hk"}, {"name": "Sweden Gang Map (RAPPERS, SONGS)", "coords": [59.3293, 18.0686], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1XdRQPLD-tthA8y7eMkaLn40HokwyYSU"}, {"name": "TUCSON GANG MAP (2024)", "coords": [32.23, -110.96], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1x0C222n43sW2YpZjQXSpbsPHyCkjrSE"}, {"name": "TUCSON HOOD MAP", "coords": [32.215, -110.98], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1nxAOngUq0piLfqYKvRqkNs-fKFsdiSU"}, {"name": "Tacoma Detailed Map", "coords": [47.2529, -122.4443], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1gqS8tZV1WR7qTajDTk94_fHxy81ZJW4"}, {"name": "Tennessee", "coords": [36.1627, -86.7816], "url": "https://www.google.com/maps/d/u/1/viewer?mid=1T576IflMlXwaSf0clTAtGWEd-b-qGbs"}, {"name": "Texarkana Gangs", "coords": [33.4418, -94.0477], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1UdbcFZyduj_HYpTemhoRt6B9wW83IQY"}, {"name": "The Capital Link DMV", "coords": [38.9072, -77.0369], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1d63jNMqwm9YChxbmGXicsss1al2RyYQ"}, {"name": "The valley", "coords": [34.1808, -118.4488], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1znNTLhljoLP6Y-_5KF9o_Fr-17PcmdA"}, {"name": "Trenton Map", "coords": [40.2171, -74.7429], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1HI538r9d3v_1BxHlk6xyPwugnSt6WKQ"}, {"name": "UNFINISHED Auckland Hoods Map", "coords": [-36.8509, 174.7645], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1JKaOrUmIybSkZEzG-ikbVuKGytmdqNI"}, {"name": "Valencia, Spain Gang Map 2024", "coords": [39.4699, -0.3763], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ydvuDGbDdponM9Axfx47Xbig8tBkQzg"}, {"name": "Virginia Hood Map", "coords": [37.4316, -78.6569], "url": "https://www.google.com/maps/d/u/0/viewer?mid=18Oat5ALSN9FjXVAJeD4m8jTLaAnJ69U"}, {"name": "Whitney Nevada Gang Map", "coords": [36.098, -115.047], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1kjajwILmvQxQ_nnKUL0bEPNguV7_4kw"}, {"name": "Worcester", "coords": [42.2626, -71.8023], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1FWrJk5hF7UwrDQoVYfCgfg2GiJf1JBw"}, {"name": "World Gang Map (Updated 2026)", "coords": [20.0, 0.0], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1ADiKTTOb5QqvVO5bba9ZijHuGePORdo"}, {"name": "Yakima County", "coords": [46.6021, -120.5059], "url": "https://www.google.com/maps/d/u/0/viewer?mid=19N9v229g89LPrfCKWHlOgHezYOwYTYo"}, {"name": "Youngstown OH Gang Map", "coords": [41.0998, -80.6495], "url": "https://www.google.com/maps/d/u/0/viewer?mid=18zYDCofzhxMQkohBx_abEugv_V7maRs"}, {"name": "[UTILIDADE PÚBLICA] Mapa Das Facções RJ", "coords": [-22.9068, -43.1729], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1lnMoFlzrZEwwlsqdNuPDPUtnoIUGBbU"}, {"name": "new and improved Hawaii Gangs", "coords": [21.3069, -157.8583], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1IQKOmHORUSiaQ6aBWRBRInJnLW9kM1Y"}, {"name": "🗺️The Real Detroit Map (2025–present) (1)", "coords": [42.3314, -83.0458], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1zJgYAKQ_MznxKNVZ4CpfguGjvNBht6w"}, {"name": "🗺️The Real Detroit Map (2025–present)", "coords": [42.34, -83.055], "url": "https://www.google.com/maps/d/u/0/viewer?mid=1zJgYAKQ_MznxKNVZ4CpfguGjvNBht6w"}];
+
+
+    const KMZ_GANG_POLYS = [{"n":"1900 Street Tru Boys (GD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.71906,-97.31464],[37.7154,-97.31468],[37.71541,-97.31337],[37.71906,-97.31336],[37.71906,-97.31464]]},{"n":"20th Street Tru Boys (GD)\u00a0\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.71907,-97.31448],[37.71906,-97.31336],[37.72267,-97.31336],[37.72266,-97.31504],[37.72216,-97.31504],[37.72217,-97.31447],[37.71907,-97.31448]]},{"n":"Black Gangster Disciples\u00a0\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.6863,-97.30123],[37.68579,-97.30123],[37.68579,-97.3018],[37.68445,-97.3018],[37.68461,-97.29436],[37.68562,-97.29434],[37.68631,-97.29434],[37.68643,-97.29436],[37.68643,-97.296],[37.68632,-97.29694],[37.68631,-97.29734],[37.6863,-97.30123]]},{"n":"2100 Junior Boys2\ufe0f\u20e31\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3\ud83d\udfe2\ud83d\udcb8","s":"Map of Kansas gangs (2024)","c":[[37.72277,-97.29908],[37.72271,-97.30421],[37.72226,-97.30417],[37.72178,-97.30403],[37.72128,-97.30373],[37.72031,-97.30281],[37.71991,-97.30214],[37.71966,-97.30159],[37.71953,-97.30097],[37.71928,-97.30097],[37.7191,-97.30091],[37.71913,-97.29908],[37.72277,-97.29908]]},{"n":"2nd Street Junior Boys","s":"Map of Kansas gangs (2024)","c":[[37.68815,-97.31138],[37.68995,-97.3114],[37.68996,-97.31098],[37.69176,-97.311],[37.69172,-97.31434],[37.6899,-97.31348],[37.68813,-97.31305],[37.68815,-97.31138]]},{"n":"Ash Park Gangsters (JBS)","s":"Map of Kansas gangs (2024)","c":[[37.73226,-97.31178],[37.72996,-97.31182],[37.73001,-97.30816],[37.73367,-97.30813],[37.73365,-97.3097],[37.73365,-97.31079],[37.73227,-97.31082],[37.73226,-97.31178]]},{"n":"Hill Blocc Junior Boys2\ufe0f\u20e31\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.72245,-97.29955],[37.72277,-97.29908],[37.72281,-97.29951],[37.72245,-97.29955]]},{"n":"Hill Blocc Junior Boys2\ufe0f\u20e31\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.7281,-97.30204],[37.72801,-97.30236],[37.7279,-97.30213],[37.72716,-97.30246],[37.7264,-97.30233],[37.72275,-97.30136],[37.72289,-97.30044],[37.72281,-97.29951],[37.72849,-97.29891],[37.72827,-97.29901],[37.72804,-97.30206],[37.7281,-97.30204]]},{"n":"Hill Blocc Junior Boys2\ufe0f\u20e31\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.72804,-97.30206],[37.72803,-97.30217],[37.7279,-97.30213],[37.72804,-97.30206]]},{"n":"Lost Boys Gangsters","s":"Map of Kansas gangs (2024)","c":[[37.72631,-97.31722],[37.72356,-97.31721],[37.72356,-97.31622],[37.72264,-97.31623],[37.72266,-97.31504],[37.72267,-97.31336],[37.72268,-97.31278],[37.72632,-97.31275],[37.72631,-97.31722]]},{"n":"Rollin' 60's Neighborhood Crips\ud83d\udd90\ud83c\udffe\u261d\ud83c\udffe\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.70293,-97.28059],[37.70836,-97.2806],[37.70832,-97.28521],[37.70288,-97.28521],[37.70293,-97.28059]]},{"n":"1700 Grove Blocc Crips (NHC)\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.71731,-97.30872],[37.71365,-97.30875],[37.71363,-97.30768],[37.7172,-97.30774],[37.71731,-97.30872]]},{"n":"Spruce Blocc Crips (NHC)\u00a0\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.71731,-97.30872],[37.71729,-97.31105],[37.71363,-97.31103],[37.71365,-97.30875],[37.71731,-97.30872]]},{"n":"1900 Grove Blocc Crips (NHC)\u00a0\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.7174,-97.31112],[37.71749,-97.30198],[37.71919,-97.30199],[37.71954,-97.30211],[37.71969,-97.30221],[37.71996,-97.30209],[37.72002,-97.30222],[37.72042,-97.30289],[37.72139,-97.30381],[37.72189,-97.30411],[37.72237,-97.30424],[37.72243,-97.30425],[37.72241,-97.30829],[37.72208,-97.30827],[37.72209,-97.31059],[37.72178,-97.31059],[37.72178,-97.31113],[37.72086,-97.31112],[37.72087,-97.31054],[37.7201,-97.31055],[37.72011,-97.31099],[37.71967,-97.31118],[37.71948,-97.31093],[37.7192,-97.31093],[37.7192,-97.31111],[37.7174,-97.31112]]},{"n":"Deuce Tre Neighborhood Crips\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.72637,-97.30909],[37.72271,-97.30908],[37.72275,-97.30136],[37.72355,-97.30134],[37.72357,-97.30189],[37.7264,-97.30189],[37.72637,-97.30909]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73018,-97.30252],[37.73003,-97.30252],[37.73003,-97.30251],[37.73018,-97.30252]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73005,-97.30236],[37.73015,-97.30236],[37.73018,-97.30252],[37.73005,-97.30236]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73005,-97.30236],[37.73001,-97.30236],[37.73001,-97.30231],[37.73005,-97.30236]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73001,-97.30707],[37.73,-97.3069],[37.73002,-97.30487],[37.73012,-97.30491],[37.73001,-97.30707]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73001,-97.30231],[37.72992,-97.30236],[37.7275,-97.30234],[37.72818,-97.30242],[37.7264,-97.30233],[37.73001,-97.30231]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.7299,-97.3025],[37.72991,-97.30252],[37.7292,-97.30251],[37.7287,-97.30248],[37.72818,-97.30242],[37.7299,-97.3025]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.73001,-97.30236],[37.73003,-97.30251],[37.7299,-97.3025],[37.72986,-97.30238],[37.72992,-97.30236],[37.73001,-97.30236]]},{"n":"Maxogang2400 357 clown gangster crips\u267f\ufe0f\ud83e\udd21\ud83c\udfea/937 Crips \u267f\ufe0f9\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.7264,-97.30233],[37.7287,-97.30248],[37.72896,-97.30251],[37.7292,-97.30251],[37.72992,-97.30256],[37.72991,-97.30252],[37.73003,-97.30252],[37.73006,-97.30283],[37.73002,-97.3033],[37.73002,-97.30487],[37.72998,-97.30485],[37.72963,-97.30505],[37.72966,-97.30623],[37.72967,-97.30658],[37.72967,-97.30694],[37.72993,-97.30773],[37.73,-97.3069],[37.72998,-97.30758],[37.73001,-97.30707],[37.73001,-97.30816],[37.73,-97.30904],[37.72637,-97.30909],[37.7264,-97.30233]]},{"n":"Piatt Street Crips\u267f","s":"Map of Kansas gangs (2024)","c":[[37.72071,-97.31171],[37.72084,-97.31189],[37.72091,-97.31198],[37.72089,-97.31248],[37.72092,-97.31298],[37.72092,-97.31329],[37.72086,-97.31338],[37.71541,-97.31337],[37.71538,-97.31242],[37.71903,-97.31207],[37.71911,-97.31215],[37.7194,-97.312],[37.71954,-97.31191],[37.71987,-97.31179],[37.72006,-97.3115],[37.72036,-97.31179],[37.72066,-97.31176],[37.72071,-97.31171]]},{"n":"1300 357 Clown gangster Crips\ud83e\udd21\u267f/Insane crip gangsters","s":"Map of Kansas gangs (2024)","c":[[37.70827,-97.29087],[37.70836,-97.2806],[37.71562,-97.28065],[37.71562,-97.28079],[37.71534,-97.28112],[37.71522,-97.28228],[37.71485,-97.2837],[37.71383,-97.28618],[37.71213,-97.28839],[37.7105,-97.28983],[37.70865,-97.29075],[37.70827,-97.29087]]},{"n":"2600tubbyblock (54IFGB)\ud83c\udd71\ufe0f\ud83d\udd90\ud83c\udffd","s":"Map of Kansas gangs (2024)","c":[[37.73261,-97.31283],[37.73262,-97.3137],[37.73223,-97.314],[37.73152,-97.31402],[37.73152,-97.31438],[37.73147,-97.31469],[37.73108,-97.31506],[37.72998,-97.31507],[37.72996,-97.31283],[37.73261,-97.31283]]},{"n":"Young Gangster Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.68262,-97.30766],[37.68026,-97.30811],[37.67966,-97.30541],[37.67966,-97.30195],[37.68051,-97.29895],[37.68267,-97.29886],[37.68266,-97.3018],[37.68262,-97.30766]]},{"n":"54 Inglewood Family Gangster Bloods\ud83d\udc6b\ud83c\udffe\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.67194,-97.27815],[37.67145,-97.27812],[37.67078,-97.27801],[37.67039,-97.27801],[37.66901,-97.2783],[37.6683,-97.27853],[37.66801,-97.27853],[37.66748,-97.27844],[37.66679,-97.27899],[37.66667,-97.2787],[37.66575,-97.2791],[37.6652,-97.27957],[37.66468,-97.27967],[37.66464,-97.27815],[37.66098,-97.27816],[37.66101,-97.27129],[37.66648,-97.2713],[37.67194,-97.27133],[37.67194,-97.27815]]},{"n":"The Ridge (NHP/RGD,Crips)\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\ud83c\udd7f\ufe0f/\ud83d\udd31\u2721\ufe0f,\u267f\ufe0f(maybe defunct)","s":"Map of Kansas gangs (2024)","c":[[37.70109,-97.27428],[37.69743,-97.27428],[37.69743,-97.27141],[37.70292,-97.27142],[37.70291,-97.2743],[37.70109,-97.27428]]},{"n":"Parkview townhomes \ud83c\udd71\ufe0f\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70288,-97.27806],[37.70269,-97.27815],[37.70286,-97.27795],[37.70288,-97.27806]]},{"n":"Parkview townhomes \ud83c\udd71\ufe0f\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.7026,-97.27647],[37.70271,-97.27639],[37.70271,-97.27639],[37.7026,-97.27647]]},{"n":"Parkview townhomes \ud83c\udd71\ufe0f\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70286,-97.27795],[37.70286,-97.27791],[37.70271,-97.27639],[37.70298,-97.27618],[37.70548,-97.27509],[37.70643,-97.27461],[37.70739,-97.27431],[37.70838,-97.27378],[37.7082,-97.2757],[37.70744,-97.27569],[37.70693,-97.27583],[37.7049,-97.27761],[37.70467,-97.27722],[37.70423,-97.27746],[37.70327,-97.27748],[37.70286,-97.27795]]},{"n":"26 TubbyBlock Bloods(54IFGB)\ud83d\udd90\ud83c\udffd\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73261,-97.31283],[37.72987,-97.3128],[37.72983,-97.31672],[37.7281,-97.31711],[37.72812,-97.31334],[37.72813,-97.31131],[37.72996,-97.31134],[37.72996,-97.31182],[37.7318,-97.31179],[37.73226,-97.31178],[37.73227,-97.31082],[37.73365,-97.31079],[37.73362,-97.31266],[37.73346,-97.31283],[37.73261,-97.31283]]},{"n":"1700 piru,young piru gangsters\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.67011,-97.26215],[37.66465,-97.26213],[37.66467,-97.25484],[37.66603,-97.25484],[37.66606,-97.25358],[37.66712,-97.25357],[37.66698,-97.25299],[37.66767,-97.25239],[37.66796,-97.25202],[37.66818,-97.25196],[37.66841,-97.25172],[37.66971,-97.25167],[37.66969,-97.24988],[37.67055,-97.25029],[37.67084,-97.25028],[37.67196,-97.25002],[37.6719,-97.26214],[37.67011,-97.26215]]},{"n":"Volutsia Block Bloods\ud83c\udd71\ufe0f(inactive)","s":"Map of Kansas gangs (2024)","c":[[37.70826,-97.3019],[37.71549,-97.30192],[37.71546,-97.30584],[37.70818,-97.3059],[37.70826,-97.3019]]},{"n":"N/S Original Wichita Villain Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.71549,-97.30192],[37.70826,-97.3019],[37.70828,-97.29532],[37.71555,-97.29531],[37.71549,-97.30192]]},{"n":"MontanaWorld (Crips)\u267f","s":"Map of Kansas gangs (2024)","c":[[37.6172,-97.35658],[37.61352,-97.35638],[37.61347,-97.35231],[37.61723,-97.35236],[37.6172,-97.35658]]},{"n":"937 crips9\ufe0f\u20e3\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.69355,-97.32652],[37.68988,-97.32643],[37.6899,-97.31815],[37.68995,-97.3173],[37.6936,-97.3173],[37.69355,-97.32652]]},{"n":"2400 Lincoln Park Bloods\ud83c\udd71\ufe0f\u2618\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.7281,-97.31711],[37.72635,-97.3175],[37.7263,-97.31751],[37.7259,-97.31762],[37.72581,-97.31261],[37.72812,-97.31275],[37.7281,-97.31711]]},{"n":"Spruce Park Niggaz (Bloods)\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70451,-97.31044],[37.70443,-97.31613],[37.70439,-97.31808],[37.70438,-97.31847],[37.70284,-97.31796],[37.70266,-97.31784],[37.70271,-97.30931],[37.70275,-97.30822],[37.70455,-97.30817],[37.70451,-97.31044]]},{"n":"Burdock Park Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.69529,-97.31131],[37.69524,-97.31016],[37.69531,-97.31132],[37.69529,-97.31131]]},{"n":"Burdock Park Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.69531,-97.31132],[37.6965,-97.31149],[37.69682,-97.31151],[37.69752,-97.31152],[37.69773,-97.31158],[37.69767,-97.31273],[37.69783,-97.31381],[37.70084,-97.31409],[37.70057,-97.31582],[37.70021,-97.31568],[37.69992,-97.31567],[37.69946,-97.31586],[37.69858,-97.3162],[37.69829,-97.31625],[37.69759,-97.31626],[37.69763,-97.31542],[37.69632,-97.3154],[37.69622,-97.31338],[37.69538,-97.31255],[37.69531,-97.31132]]},{"n":"Polo Boyz (Bloods)\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70267,-97.31387],[37.70086,-97.31384],[37.70088,-97.30936],[37.70093,-97.30887],[37.70089,-97.30816],[37.70095,-97.30274],[37.70275,-97.30274],[37.70267,-97.31387]]},{"n":"4600 East Dago Mob Crips\u267f","s":"Map of Kansas gangs (2024)","c":[[37.61335,-97.35235],[37.6133,-97.36146],[37.60972,-97.36146],[37.60972,-97.36196],[37.60789,-97.36194],[37.60794,-97.35227],[37.61335,-97.35235]]},{"n":"107 Hoover Crips1\ufe0f\u20e3\u274c7\ufe0f\u20e3\ud83c\udf4a","s":"Map of Kansas gangs (2024)","c":[[37.70812,-97.3153],[37.70819,-97.31097],[37.70999,-97.31099],[37.70997,-97.3153],[37.70812,-97.3153]]},{"n":"816 Piru\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.72266,-97.31504],[37.72159,-97.31676],[37.72123,-97.31703],[37.72107,-97.31748],[37.71934,-97.31957],[37.71898,-97.31958],[37.71903,-97.31734],[37.71906,-97.31464],[37.71907,-97.31448],[37.72217,-97.31447],[37.72216,-97.31504],[37.72266,-97.31504]]},{"n":"77 Inglewood Family Gangster Bloods\ud83d\udc6b\ud83c\udffe\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70108,-97.2806],[37.6974,-97.28061],[37.69745,-97.27656],[37.70107,-97.27657],[37.70109,-97.27773],[37.70109,-97.27869],[37.70219,-97.27868],[37.70243,-97.2783],[37.70292,-97.27832],[37.7029,-97.27923],[37.70109,-97.27925],[37.70108,-97.2806]]},{"n":"116 Kitchen Crips\u267f\ud83e\udd0d","s":"Map of Kansas gangs (2024)","c":[[37.70242,-97.27657],[37.70107,-97.27657],[37.69745,-97.27656],[37.69743,-97.27428],[37.70291,-97.2743],[37.7029,-97.276],[37.70243,-97.276],[37.70242,-97.27657]]},{"n":"87 Kitchen Crips\u267f\ud83e\udd0d","s":"Map of Kansas gangs (2024)","c":[[37.70796,-97.34562],[37.70708,-97.34534],[37.70662,-97.34529],[37.70619,-97.3454],[37.70589,-97.34565],[37.70573,-97.34634],[37.70601,-97.34758],[37.70591,-97.34835],[37.70256,-97.34834],[37.70152,-97.34862],[37.70024,-97.34537],[37.70122,-97.34537],[37.70123,-97.34199],[37.70802,-97.34197],[37.70796,-97.34562]]},{"n":"Country Kitchen Crips (87KC)\u267f\ud83e\udd0d","s":"Map of Kansas gangs (2024)","c":[[37.70293,-97.28059],[37.70288,-97.28521],[37.70096,-97.28521],[37.70099,-97.2869],[37.69927,-97.28691],[37.69925,-97.28747],[37.69741,-97.28752],[37.6974,-97.28061],[37.70293,-97.28059]]},{"n":"1200 Junior Boys","s":"Map of Kansas gangs (2024)","c":[[37.70635,-97.30819],[37.70818,-97.3082],[37.70809,-97.31765],[37.70789,-97.31915],[37.70627,-97.31886],[37.70635,-97.30819]]},{"n":"EOS (R90NHC)\ud83c\udd96\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.6861,-97.31248],[37.68181,-97.31209],[37.681,-97.3116],[37.68029,-97.31123],[37.67966,-97.30971],[37.67952,-97.30814],[37.68026,-97.30811],[37.68262,-97.30766],[37.68267,-97.29886],[37.68454,-97.29892],[37.68445,-97.3018],[37.68579,-97.3018],[37.68579,-97.30123],[37.6863,-97.30123],[37.6861,-97.31248]]},{"n":"456 Piru/Crenshaw Mafia Gangster Bloods\ud83c\udd7f\ufe0f\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.71562,-97.28065],[37.70836,-97.2806],[37.70839,-97.27531],[37.70838,-97.27378],[37.71565,-97.27378],[37.71562,-97.28065]]},{"n":"ESLx3 east side locos 13/ABK\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.67166,-97.31917],[37.66868,-97.31873],[37.66748,-97.3187],[37.66685,-97.31902],[37.66637,-97.31897],[37.66439,-97.31944],[37.66444,-97.31288],[37.66885,-97.31288],[37.66948,-97.3132],[37.67031,-97.31408],[37.67075,-97.31423],[37.67128,-97.31422],[37.67149,-97.31436],[37.67172,-97.31474],[37.67166,-97.31917]]},{"n":"300 (GD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.6734,-97.28994],[37.67314,-97.28974],[37.67389,-97.28969],[37.6734,-97.28994]]},{"n":"300 (GD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.6734,-97.28994],[37.67911,-97.2903],[37.67921,-97.29302],[37.6792,-97.2975],[37.67896,-97.29717],[37.67871,-97.29702],[37.67839,-97.29701],[37.6781,-97.29719],[37.67788,-97.2975],[37.67783,-97.29779],[37.67781,-97.29883],[37.67184,-97.29885],[37.67189,-97.2943],[37.67305,-97.29425],[37.6735,-97.29393],[37.67369,-97.29337],[37.67369,-97.29054],[37.6734,-97.28994]]},{"n":"1700 Piru\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70828,-97.29532],[37.70827,-97.29087],[37.70865,-97.29075],[37.7105,-97.28983],[37.71213,-97.28839],[37.71383,-97.28618],[37.71425,-97.28517],[37.71562,-97.28518],[37.71555,-97.29531],[37.70828,-97.29532]]},{"n":"79 Mad Swan Bloods\ud83c\udd71\ufe0f\ud83e\udda2","s":"Map of Kansas gangs (2024)","c":[[37.70825,-97.30249],[37.70641,-97.30247],[37.70643,-97.29903],[37.70609,-97.29903],[37.70612,-97.29354],[37.70827,-97.29351],[37.70828,-97.29532],[37.70825,-97.30249]]},{"n":"2700 Bounty Hunter Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73388,-97.2987],[37.7303,-97.29882],[37.73014,-97.29103],[37.73375,-97.29099],[37.73388,-97.2987]]},{"n":"Lincoln Park Bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.67163,-97.33554],[37.66431,-97.33552],[37.66453,-97.32479],[37.67152,-97.32782],[37.67163,-97.33554]]},{"n":"ZoWorld (R60NHC)\ud83d\udd90\ud83c\udffe\u261d\ud83c\udffe\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.67187,-97.30804],[37.67172,-97.30642],[37.67529,-97.30574],[37.67918,-97.30345],[37.67917,-97.30457],[37.67909,-97.30468],[37.67904,-97.30514],[37.67896,-97.30544],[37.67793,-97.30826],[37.67249,-97.30825],[37.67187,-97.30804]]},{"n":"800 Piru\ud83c\udd7f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70089,-97.30816],[37.69521,-97.30818],[37.69491,-97.30813],[37.69419,-97.30784],[37.69363,-97.30782],[37.69373,-97.29903],[37.70103,-97.29914],[37.70089,-97.30816]]},{"n":"Rollin' 20's Long Beach Crips/Rollin' 60's Neighborhood Crips/2400 Crips\u270c\ud83c\udffe\u267f/\ud83d\udd90\ud83c\udffe\ud83d\udc46\ud83c\udffe\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\u267f/2\ufe0f\u20e34\ufe0f\u20e3\u267f","s":"Map of Kansas gangs (2024)","c":[[37.70519,-97.30814],[37.70278,-97.30802],[37.70278,-97.30254],[37.70386,-97.3026],[37.70387,-97.30169],[37.70384,-97.30052],[37.70456,-97.30052],[37.70468,-97.29884],[37.70521,-97.29903],[37.70471,-97.30071],[37.70488,-97.30149],[37.70474,-97.30226],[37.70485,-97.30604],[37.70519,-97.30814]]},{"n":"300 (GD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.68618,-97.30777],[37.68262,-97.30766],[37.68261,-97.30518],[37.68623,-97.30521],[37.68618,-97.30777]]},{"n":"Rollin' 30's Harlem Crips\u2618\ufe0f\ud83d\udd49\ufe0f\ud83d\udc4d\ud83c\udffe\u267f","s":"Map of Kansas gangs (2024)","c":[[37.7154,-97.31104],[37.71534,-97.31639],[37.71346,-97.3166],[37.71363,-97.31103],[37.7154,-97.31104]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72985,-97.37336],[37.73083,-97.38067],[37.72728,-97.38373],[37.72417,-97.38322],[37.72324,-97.38201],[37.72336,-97.38131],[37.72266,-97.38005],[37.72256,-97.38034],[37.72254,-97.38056],[37.72256,-97.38034],[37.72238,-97.38091],[37.72247,-97.37942],[37.72222,-97.37857],[37.72214,-97.37855],[37.72219,-97.37849],[37.72211,-97.37824],[37.72253,-97.37807],[37.7228,-97.37752],[37.72261,-97.37715],[37.72283,-97.37719],[37.72286,-97.37679],[37.7229,-97.37445],[37.72245,-97.37436],[37.72294,-97.37371],[37.72985,-97.37336]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72291,-97.37894],[37.72286,-97.37882],[37.72297,-97.37886],[37.72291,-97.37894]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72314,-97.37873],[37.72315,-97.3787],[37.72321,-97.37895],[37.72314,-97.37873]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72275,-97.37859],[37.72286,-97.37882],[37.72273,-97.37877],[37.72275,-97.37859]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.7232,-97.37842],[37.72325,-97.37844],[37.7232,-97.37851],[37.7232,-97.37842]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72278,-97.37832],[37.72285,-97.37771],[37.72304,-97.37839],[37.72278,-97.37832]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.7228,-97.37752],[37.72281,-97.3775],[37.72281,-97.37754],[37.7228,-97.37752]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72315,-97.37681],[37.72315,-97.37678],[37.72319,-97.37669],[37.72315,-97.37681]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72303,-97.37502],[37.72299,-97.37447],[37.72308,-97.37449],[37.72303,-97.37502]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72256,-97.38034],[37.72256,-97.38034],[37.72261,-97.3799],[37.72261,-97.3799],[37.72256,-97.38034]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72272,-97.37887],[37.72273,-97.37883],[37.72273,-97.37877],[37.72273,-97.37877],[37.72272,-97.37887]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72297,-97.37886],[37.72312,-97.37864],[37.72314,-97.37873],[37.72308,-97.3789],[37.72297,-97.37886]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72315,-97.3787],[37.72314,-97.37861],[37.7232,-97.37851],[37.7232,-97.37857],[37.72315,-97.3787]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72304,-97.37839],[37.72309,-97.3784],[37.72314,-97.37861],[37.72312,-97.37864],[37.72304,-97.37839]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.7232,-97.37842],[37.72309,-97.3784],[37.72298,-97.37788],[37.7232,-97.37833],[37.7232,-97.37842]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72285,-97.37771],[37.72277,-97.37832],[37.72276,-97.37831],[37.72279,-97.37778],[37.72285,-97.37771]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72253,-97.37807],[37.72279,-97.37772],[37.72279,-97.37778],[37.72254,-97.37808],[37.72253,-97.37807]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72287,-97.37766],[37.72289,-97.37759],[37.72291,-97.37756],[37.72298,-97.37788],[37.72287,-97.37766]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72285,-97.37763],[37.72285,-97.37764],[37.72279,-97.37772],[37.72281,-97.37754],[37.72285,-97.37763]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72285,-97.37771],[37.72285,-97.37764],[37.72285,-97.37764],[37.72287,-97.37766],[37.72285,-97.37771]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.7229,-97.37755],[37.72315,-97.37681],[37.72317,-97.3772],[37.72291,-97.37756],[37.7229,-97.37755]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72285,-97.3774],[37.72281,-97.3775],[37.72283,-97.37719],[37.72286,-97.37732],[37.72285,-97.3774]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72299,-97.37447],[37.7229,-97.37445],[37.72291,-97.3741],[37.72294,-97.37371],[37.72299,-97.37447]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72315,-97.37678],[37.72287,-97.37737],[37.72286,-97.37732],[37.72286,-97.37679],[37.72303,-97.37502],[37.72315,-97.37678]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72266,-97.38005],[37.72261,-97.3799],[37.72272,-97.37887],[37.7227,-97.37926],[37.72291,-97.37894],[37.723,-97.37912],[37.72266,-97.38005]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72273,-97.37877],[37.72273,-97.37883],[37.72261,-97.3799],[37.72247,-97.37942],[37.72251,-97.37871],[37.72253,-97.37869],[37.72273,-97.37877]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72222,-97.37857],[37.72219,-97.37849],[37.72254,-97.37808],[37.72276,-97.37831],[37.72276,-97.37833],[37.72253,-97.37869],[37.72222,-97.37857]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72285,-97.37764],[37.72285,-97.37763],[37.72285,-97.3774],[37.72287,-97.37737],[37.7229,-97.37755],[37.72289,-97.37759],[37.72285,-97.37764]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72275,-97.37859],[37.72275,-97.37859],[37.72273,-97.37877],[37.72273,-97.37877],[37.72276,-97.37833],[37.72277,-97.37832],[37.72278,-97.37832],[37.72275,-97.37859]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.72317,-97.3772],[37.7234,-97.37699],[37.72322,-97.37961],[37.723,-97.37912],[37.72308,-97.3789],[37.72321,-97.37895],[37.7232,-97.37857],[37.72325,-97.37844],[37.7232,-97.37833],[37.72317,-97.3772]]},{"n":"Unknown vice lords\u2b50\ufe0f\ud83c\udfa9\u26ce","s":"Map of Kansas gangs (2024)","c":[[37.66405,-97.34516],[37.65946,-97.34713],[37.65983,-97.34353],[37.65958,-97.34113],[37.65989,-97.34062],[37.66416,-97.34041],[37.66405,-97.34516]]},{"n":"456 piru\ud83c\udd7f\ufe0f,young piru gangsters","s":"Map of Kansas gangs (2024)","c":[[37.70836,-97.2806],[37.70448,-97.28032],[37.70482,-97.27753],[37.70821,-97.27753],[37.70836,-97.2806]]},{"n":"Gangster disciples (N4L)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.7153,-97.31658],[37.71535,-97.32192],[37.7118,-97.32076],[37.71182,-97.31965],[37.70988,-97.31937],[37.71013,-97.31673],[37.7153,-97.31658]]},{"n":"1700 piru \ud83c\udd7f\ufe0f\ud83c\udf52","s":"Map of Kansas gangs (2024)","c":[[37.71906,-97.31464],[37.71898,-97.31958],[37.71688,-97.32122],[37.71529,-97.32153],[37.7154,-97.31468],[37.71906,-97.31464]]},{"n":"107 Hoover Crips 1\ufe0f\u20e3\u274c7\ufe0f\u20e3\ud83c\udf4a","s":"Map of Kansas gangs (2024)","c":[[37.70077,-97.31385],[37.69778,-97.31378],[37.69773,-97.30819],[37.70089,-97.30816],[37.70077,-97.31385]]},{"n":"Duece tre Neighborhood Crips \u267f\ufe0f\u270c\ud83c\udffe\ud83d\udc4d\ud83c\udffe\ud83c\udd96 2300","s":"Map of Kansas gangs (2024)","c":[[37.72638,-97.30819],[37.72637,-97.30909],[37.72271,-97.30908],[37.72277,-97.29908],[37.7264,-97.29905],[37.72638,-97.30819]]},{"n":"Insane crip gangsters (ICG)\u26a1\ufe0f\ud83d\udd2b","s":"Map of Kansas gangs (2024)","c":[[37.73574,-97.30367],[37.73573,-97.30809],[37.73014,-97.30813],[37.73006,-97.3017],[37.73196,-97.30236],[37.73363,-97.30157],[37.73388,-97.30369],[37.73574,-97.30367]]},{"n":"Black p stone(BPS)\u2b50\ufe0f\ud83d\udd4b","s":"Map of Kansas gangs (2024)","c":[[37.65516,-97.34071],[37.65343,-97.3408],[37.6534,-97.3393],[37.6518,-97.33945],[37.65173,-97.33569],[37.65542,-97.33603],[37.65516,-97.34071]]},{"n":"357 clown gangster Crips \ud83e\udd21\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70618,-97.31892],[37.70444,-97.31831],[37.70456,-97.3083],[37.70541,-97.30829],[37.70627,-97.30841],[37.70618,-97.31892]]},{"n":"113 Inglewood family gangster bloods\ud83d\udc6c\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73371,-97.30116],[37.73328,-97.30189],[37.73187,-97.30217],[37.7299,-97.30153],[37.72986,-97.30238],[37.72803,-97.30217],[37.72839,-97.29872],[37.73371,-97.29908],[37.73371,-97.30116]]},{"n":"Surenos 13 \u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.64969,-97.32638],[37.64614,-97.32648],[37.64619,-97.32376],[37.64585,-97.32367],[37.64986,-97.32384],[37.64969,-97.32638]]},{"n":"937 Crips 9\ufe0f\u20e3\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.69772,-97.31018],[37.69363,-97.31048],[37.69358,-97.30793],[37.69773,-97.30819],[37.69772,-97.31018]]},{"n":"Lincoln park bloods \ud83c\udf40\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.66455,-97.23211],[37.66086,-97.23205],[37.66101,-97.22836],[37.66468,-97.22847],[37.66455,-97.23211]]},{"n":"POG Crips \ud83d\udeb9","s":"Map of Kansas gangs (2024)","c":[[37.67544,-97.25836],[37.6751,-97.26196],[37.67206,-97.26203],[37.67203,-97.25376],[37.67544,-97.25836]]},{"n":"12th street gangsters (inactive?)","s":"Map of Kansas gangs (2024)","c":[[37.70635,-97.30819],[37.70511,-97.30792],[37.70474,-97.30226],[37.70488,-97.30149],[37.7048,-97.30037],[37.70521,-97.29903],[37.70643,-97.29903],[37.70635,-97.30819]]},{"n":"Gangster disciples (300)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.72262,-97.31337],[37.71906,-97.31336],[37.71907,-97.3111],[37.71931,-97.31111],[37.71945,-97.31116],[37.71987,-97.31114],[37.72017,-97.31097],[37.72014,-97.31071],[37.72066,-97.31071],[37.72069,-97.31121],[37.72156,-97.31122],[37.7218,-97.31086],[37.72174,-97.31068],[37.72217,-97.31058],[37.7221,-97.31041],[37.72259,-97.31035],[37.72262,-97.31337]]},{"n":"Volutsia ave bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.66313,-97.30071],[37.66282,-97.30009],[37.66283,-97.3004],[37.66313,-97.30071]]},{"n":"Volutsia ave bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.66282,-97.30022],[37.66265,-97.30011],[37.66282,-97.30009],[37.66282,-97.30022]]},{"n":"Volutsia ave bloods\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.66282,-97.30022],[37.66449,-97.30127],[37.66425,-97.31052],[37.66272,-97.31058],[37.66282,-97.30022]]},{"n":"Loc young gangsters(357s)\u267f\ufe0f\ud83e\udd21","s":"Map of Kansas gangs (2024)","c":[[37.63369,-97.32204],[37.63204,-97.32216],[37.63085,-97.32174],[37.63034,-97.32204],[37.62995,-97.3221],[37.63004,-97.31715],[37.63368,-97.31725],[37.63369,-97.32204]]},{"n":"1600Neighborhood piru (NHP)\ud83c\udd7f\ufe0f\ud83c\udf52","s":"Map of Kansas gangs (2024)","c":[[37.71732,-97.30776],[37.71299,-97.30759],[37.71304,-97.30602],[37.71734,-97.306],[37.71732,-97.30776]]},{"n":"Fabrique\ud83c\uddf5\ud83c\uddf7\ud83c\uddf2\ud83c\uddfd\ud83c\uddf8\ud83c\uddfb\ud83c\udde9\ud83c\uddf4","s":"Map of Kansas gangs (2024)","c":[[37.67746,-97.27033],[37.67725,-97.27157],[37.67654,-97.27131],[37.66458,-97.27101],[37.66465,-97.26213],[37.67749,-97.26192],[37.67746,-97.27033]]},{"n":"Vato loco boyz \ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73002,-97.36312],[37.72457,-97.36286],[37.72484,-97.35895],[37.7299,-97.36015],[37.73002,-97.36312]]},{"n":"Vato Loco Boys (SD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.72261,-97.3561],[37.72255,-97.35472],[37.72278,-97.35392],[37.72616,-97.35397],[37.72619,-97.35611],[37.72261,-97.3561]]},{"n":"Vato loco boyz \ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73002,-97.36345],[37.73001,-97.36271],[37.73015,-97.36345],[37.73002,-97.36345]]},{"n":"Vato loco boyz \ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.73002,-97.36345],[37.73015,-97.37293],[37.72323,-97.37379],[37.72275,-97.36336],[37.73002,-97.36345]]},{"n":"Vato Loco Boys (SD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.72579,-97.31134],[37.72587,-97.31753],[37.72484,-97.31763],[37.72405,-97.31752],[37.72294,-97.31694],[37.72264,-97.31623],[37.72268,-97.31131],[37.72579,-97.31134]]},{"n":"Vato Loco Boys (SD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.70438,-97.38968],[37.70897,-97.39465],[37.70907,-97.39879],[37.71072,-97.3988],[37.71073,-97.3992],[37.71066,-97.39938],[37.70949,-97.39941],[37.70949,-97.39974],[37.71004,-97.39976],[37.71012,-97.39995],[37.71049,-97.39998],[37.71066,-97.40056],[37.7106,-97.40077],[37.7106,-97.40107],[37.71073,-97.40156],[37.71116,-97.40169],[37.71096,-97.40264],[37.70901,-97.40482],[37.70623,-97.40755],[37.70521,-97.40772],[37.70311,-97.40871],[37.70195,-97.40888],[37.69662,-97.4089],[37.69456,-97.40849],[37.6948,-97.38955],[37.70438,-97.38968]]},{"n":"Vato loco boyz\ud83d\udd31\u2721\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.67887,-97.30352],[37.67201,-97.30613],[37.67184,-97.29885],[37.67744,-97.29888],[37.67731,-97.30051],[37.67887,-97.30034],[37.67887,-97.30352]]},{"n":"Planeview Lopers 13\u274c3\ufe0f\u20e3\ud83c\uddf2\ud83c\uddfd\ud83c\uddf8\ud83c\uddfb","s":"Map of Kansas gangs (2024)","c":[[37.63507,-97.29886],[37.63515,-97.2805],[37.64336,-97.28049],[37.64645,-97.28445],[37.64609,-97.28499],[37.64581,-97.28536],[37.6436,-97.28768],[37.64328,-97.28832],[37.64313,-97.28933],[37.64312,-97.29235],[37.64306,-97.29287],[37.64288,-97.29353],[37.64264,-97.29405],[37.64235,-97.2945],[37.6409,-97.29638],[37.6407,-97.2968],[37.64049,-97.2976],[37.64049,-97.29883],[37.63507,-97.29886]]},{"n":"Northside Gangsters 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.72993,-97.34019],[37.7298,-97.34269],[37.72988,-97.34391],[37.72986,-97.3448],[37.7262,-97.34477],[37.72623,-97.33586],[37.72984,-97.33596],[37.72993,-97.34019]]},{"n":"Jackson Street Gangsters\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.71344,-97.34526],[37.71345,-97.34198],[37.72256,-97.34204],[37.72254,-97.34478],[37.72075,-97.34477],[37.7153,-97.34472],[37.7153,-97.34502],[37.71437,-97.3453],[37.71344,-97.34526]]},{"n":"Players For Life 16\ud83c\udf4a","s":"Map of Kansas gangs (2024)","c":[[37.71478,-97.34025],[37.70978,-97.3406],[37.70791,-97.34025],[37.70808,-97.33621],[37.71473,-97.33581],[37.71478,-97.34025]]},{"n":"Meadowcreek Gangsters (PFL)","s":"Map of Kansas gangs (2024)","c":[[37.73753,-97.34483],[37.73344,-97.34483],[37.73346,-97.3405],[37.73344,-97.33594],[37.73743,-97.33591],[37.73748,-97.34222],[37.73753,-97.34483]]},{"n":"Players for life","s":"Map of Kansas gangs (2024)","c":[[37.74585,-97.35139],[37.73696,-97.35173],[37.73753,-97.34483],[37.74592,-97.34461],[37.74585,-97.35139]]},{"n":"1300 cokeboyz\ud83d\udc51\ud83c\udf1f\ud83e\udd81\ud83e\udd1f\ud83c\udffc1\ufe0f\u20e33\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.70804,-97.32771],[37.70304,-97.32776],[37.69803,-97.32662],[37.69974,-97.31991],[37.70361,-97.31952],[37.708,-97.3205],[37.70804,-97.32771]]},{"n":"Insane Deuces\u00a0\u2660\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.7088,-97.38513],[37.70882,-97.38876],[37.70653,-97.38874],[37.70657,-97.38509],[37.7088,-97.38513]]},{"n":"Latin kingz\u2b50\ufe0f\ud83d\udc51","s":"Map of Kansas gangs (2024)","c":[[39.04539,-95.65546],[39.04867,-95.65338],[39.04914,-95.65525],[39.04817,-95.65754],[39.04476,-95.65894],[39.04419,-95.65542],[39.04539,-95.65546]]},{"n":"Florencia 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.6418,-97.33012],[37.64082,-97.33085],[37.64034,-97.33004],[37.63925,-97.32798],[37.63749,-97.32613],[37.63616,-97.32557],[37.63449,-97.32549],[37.63722,-97.32408],[37.63716,-97.32385],[37.63751,-97.32295],[37.63761,-97.31996],[37.64247,-97.31668],[37.6418,-97.33012]]},{"n":"South Side Lokotes 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.62978,-97.34336],[37.62982,-97.33886],[37.63708,-97.33895],[37.63705,-97.34348],[37.62978,-97.34336]]},{"n":"Sur Trece Lopers 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.62984,-97.36071],[37.6305,-97.36094],[37.62982,-97.36108],[37.62984,-97.36071]]},{"n":"Sur Trece Lopers 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.62984,-97.36071],[37.62917,-97.36048],[37.62985,-97.36058],[37.62984,-97.36071]]},{"n":"Sur Trece Lopers 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.62985,-97.36058],[37.63055,-97.34712],[37.63272,-97.34854],[37.63342,-97.36055],[37.6327,-97.3603],[37.63195,-97.36091],[37.62985,-97.36058]]},{"n":"The Bratz 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.67176,-97.30793],[37.66929,-97.3116],[37.66673,-97.31175],[37.66552,-97.31141],[37.66471,-97.31078],[37.66451,-97.30535],[37.66452,-97.29898],[37.67181,-97.29898],[37.67176,-97.30793]]},{"n":"Vato loco boyz(SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.72986,-97.3448],[37.7298,-97.35395],[37.72616,-97.35397],[37.7262,-97.34477],[37.72986,-97.3448]]},{"n":"Vato Loco Boys (SD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.72986,-97.3448],[37.73753,-97.34483],[37.73758,-97.35692],[37.73712,-97.35636],[37.73675,-97.35567],[37.73649,-97.35505],[37.73626,-97.35436],[37.73556,-97.35366],[37.73456,-97.35327],[37.73356,-97.35368],[37.73308,-97.35484],[37.73269,-97.3555],[37.73256,-97.35612],[37.73259,-97.35731],[37.73278,-97.359],[37.73261,-97.35938],[37.73219,-97.35979],[37.73071,-97.3602],[37.73007,-97.35985],[37.72986,-97.3448]]},{"n":"Vato Loco Boys (SD)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.74824,-97.34492],[37.7449,-97.34487],[37.74482,-97.33596],[37.74837,-97.33597],[37.74847,-97.3418],[37.74818,-97.34179],[37.74824,-97.34492]]},{"n":"Playboy Locos\ud83d\udc07","s":"Map of Kansas gangs (2024)","c":[[37.67912,-97.26214],[37.67523,-97.262],[37.67543,-97.25821],[37.67785,-97.25693],[37.67909,-97.25681],[37.67912,-97.26214]]},{"n":"Surenos 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.64989,-97.31568],[37.64451,-97.31251],[37.6427,-97.31075],[37.64164,-97.30921],[37.64181,-97.30899],[37.64256,-97.30855],[37.64332,-97.30859],[37.64992,-97.31094],[37.64989,-97.31568]]},{"n":"Insane Deuces \u2660\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.67557,-97.28051],[37.67559,-97.27828],[37.67699,-97.27822],[37.67695,-97.28051],[37.67557,-97.28051]]},{"n":"Nortenos 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.74117,-97.34474],[37.73761,-97.34501],[37.73752,-97.33608],[37.74108,-97.33637],[37.74118,-97.34048],[37.74106,-97.34366],[37.74117,-97.34474]]},{"n":"Satan's Disciples\ud83d\udd31\ud83d\udc9b\ud83d\ude08\ud83d\udd2f","s":"Map of Kansas gangs (2024)","c":[[37.73002,-97.36312],[37.74431,-97.36316],[37.74476,-97.36322],[37.74532,-97.36365],[37.74635,-97.36466],[37.74516,-97.36679],[37.7409,-97.37186],[37.73845,-97.37424],[37.73799,-97.3744],[37.73674,-97.37466],[37.73501,-97.37551],[37.73392,-97.37654],[37.73298,-97.37807],[37.73289,-97.37811],[37.73247,-97.37854],[37.73107,-97.37958],[37.73044,-97.37825],[37.73029,-97.37769],[37.73005,-97.36564],[37.73002,-97.36312]]},{"n":"PGC sureno 13 \u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.66393,-97.32329],[37.6491,-97.31479],[37.64954,-97.31003],[37.66402,-97.31252],[37.66393,-97.32329]]},{"n":"Mara Salvatrucha 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.64914,-97.37078],[37.64364,-97.37082],[37.64367,-97.36681],[37.64914,-97.36688],[37.64914,-97.37078]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.64586,-97.35278],[37.64613,-97.36188],[37.63899,-97.3611],[37.63882,-97.35771],[37.64066,-97.3569],[37.6409,-97.35329],[37.64586,-97.35278]]},{"n":"Plainview lopers 13\u274c3\ufe0f\u20e3\ud83c\uddf2\ud83c\uddfd\ud83c\uddf8\ud83c\uddfb","s":"Map of Kansas gangs (2024)","c":[[37.65033,-97.29866],[37.64027,-97.29878],[37.64288,-97.29353],[37.64328,-97.28832],[37.64649,-97.28415],[37.65016,-97.28947],[37.65033,-97.29866]]},{"n":"Latin Kingz\ud83d\udc51\ud83e\udd81","s":"Map of Kansas gangs (2024)","c":[[37.67169,-97.31924],[37.67153,-97.32588],[37.66946,-97.32631],[37.66416,-97.32344],[37.66447,-97.31897],[37.67169,-97.31924]]},{"n":"2600 cokeboyz 2\ufe0f\u20e36\ufe0f\u20e30\ufe0f\u20e30\ufe0f\u20e3\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.73344,-97.34483],[37.72986,-97.3448],[37.72988,-97.3357],[37.73353,-97.33579],[37.73344,-97.34483]]},{"n":"Vato loco boyz (SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.73775,-97.36288],[37.73001,-97.36271],[37.72947,-97.35962],[37.73071,-97.3602],[37.73317,-97.35854],[37.7328,-97.35597],[37.73356,-97.35368],[37.73585,-97.354],[37.7366,-97.35597],[37.73758,-97.35661],[37.73775,-97.36288]]},{"n":"Vato loco boyz (SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.73022,-97.35894],[37.72629,-97.35753],[37.72616,-97.35397],[37.73012,-97.35371],[37.73022,-97.35894]]},{"n":"Vato loco boyz (SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.72609,-97.35363],[37.72278,-97.35392],[37.72362,-97.35162],[37.72277,-97.34993],[37.72687,-97.34973],[37.72609,-97.35363]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.64081,-97.34828],[37.63272,-97.34854],[37.63344,-97.34309],[37.64051,-97.34459],[37.64081,-97.34828]]},{"n":"Vato loco boyz \u2721\ufe0f\ud83d\udd31(SD)","s":"Map of Kansas gangs (2024)","c":[[37.71524,-97.34188],[37.71345,-97.34198],[37.71342,-97.34383],[37.70845,-97.34377],[37.70811,-97.34055],[37.7152,-97.34032],[37.71524,-97.34188]]},{"n":"Vato loco boyz (SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.67448,-97.31712],[37.67452,-97.31948],[37.67184,-97.31943],[37.67194,-97.31312],[37.67471,-97.31327],[37.67448,-97.31712]]},{"n":"Spanish gangster disciples\ud83d\udd31\u2721\ufe0f\ud83d\udc997\ufe0f\u20e34\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.7455,-97.35203],[37.74054,-97.35825],[37.73867,-97.35813],[37.73758,-97.35661],[37.73755,-97.35152],[37.7455,-97.35203]]},{"n":"Almighty imperial gangsters7\ufe0f\u20e3\ud83d\udc93","s":"Map of Kansas gangs (2024)","c":[[37.62018,-97.31626],[37.62042,-97.316],[37.62041,-97.31624],[37.62018,-97.31626]]},{"n":"Almighty imperial gangsters7\ufe0f\u20e3\ud83d\udc93","s":"Map of Kansas gangs (2024)","c":[[37.62041,-97.31624],[37.62243,-97.3161],[37.62239,-97.32248],[37.62229,-97.32308],[37.62222,-97.32446],[37.62005,-97.32385],[37.62041,-97.31624]]},{"n":"Vato loco boyz (SD)\ud83d\udd31\u2721\ufe0f\u26ab\ufe0f\ud83c\uddf2\ud83c\uddfd","s":"Map of Kansas gangs (2024)","c":[[37.71897,-97.34198],[37.71534,-97.34181],[37.71537,-97.3403],[37.71501,-97.34028],[37.71489,-97.33585],[37.7189,-97.33578],[37.71897,-97.34198]]},{"n":"1600 Latin kingz\ud83d\udc51\ud83c\udf1f\ud83e\udd81\ud83e\udd1f\ud83c\udffc","s":"Map of Kansas gangs (2024)","c":[[37.6626,-97.32334],[37.66243,-97.34064],[37.65693,-97.34094],[37.65696,-97.32126],[37.6626,-97.32334]]},{"n":"84 mad swan bloods\ud83e\udda2\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.65681,-97.3289],[37.65336,-97.32887],[37.65339,-97.32514],[37.65685,-97.32515],[37.65681,-97.3289]]},{"n":"Vato loco boyz (SDs) \u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.72617,-97.34953],[37.72277,-97.34993],[37.71918,-97.34657],[37.71796,-97.34537],[37.7221,-97.34528],[37.72288,-97.34541],[37.72264,-97.33575],[37.72627,-97.33618],[37.72617,-97.34953]]},{"n":"Almighty Latin kings & Queen nation ALKQN\ud83c\udf1f\ud83d\udc51\ud83e\udd81","s":"Map of Kansas gangs (2024)","c":[[37.67266,-97.37095],[37.66083,-97.37101],[37.67022,-97.35138],[37.6728,-97.3525],[37.67266,-97.37095]]},{"n":"Vato loco boyz(SDs)\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.7449,-97.34487],[37.74104,-97.34478],[37.74108,-97.33637],[37.7445,-97.33619],[37.7449,-97.34487]]},{"n":"Vato loco boyz(SDs)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.73551,-97.33596],[37.7355,-97.34006],[37.73364,-97.34004],[37.73352,-97.33602],[37.73551,-97.33596]]},{"n":"Vato loco boyz(SD)\ud83c\uddf2\ud83c\uddfd\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.71546,-97.33535],[37.70791,-97.33548],[37.70792,-97.33048],[37.71417,-97.33048],[37.71534,-97.33159],[37.71546,-97.33535]]},{"n":"Sur trece Lopers 13 \u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.63991,-97.35758],[37.637,-97.35751],[37.63697,-97.35927],[37.63336,-97.35926],[37.63342,-97.34839],[37.63704,-97.34841],[37.63706,-97.34826],[37.63777,-97.34827],[37.63825,-97.34841],[37.6385,-97.34842],[37.64064,-97.34843],[37.64063,-97.35294],[37.64091,-97.35296],[37.64089,-97.35421],[37.64035,-97.35616],[37.64026,-97.35661],[37.64023,-97.35754],[37.63991,-97.35758]]},{"n":"Southside locos 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.65736,-97.28957],[37.65065,-97.28957],[37.6498,-97.28876],[37.65004,-97.28067],[37.65725,-97.2805],[37.65736,-97.28957]]},{"n":"Vato loco boyz (SD)\ud83c\uddf2\ud83c\uddfd\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.6805,-97.35288],[37.67791,-97.35289],[37.67791,-97.34978],[37.67829,-97.34945],[37.6804,-97.3493],[37.6805,-97.35288]]},{"n":"Asian Gangster Disciples\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.66781,-97.2853],[37.66886,-97.28412],[37.66844,-97.28344],[37.66892,-97.28301],[37.66967,-97.28271],[37.67023,-97.28275],[37.67027,-97.28292],[37.67046,-97.28292],[37.67045,-97.28368],[37.67099,-97.28371],[37.67098,-97.28333],[37.67192,-97.28333],[37.67189,-97.28783],[37.67124,-97.28797],[37.67007,-97.28795],[37.67006,-97.28739],[37.66973,-97.28757],[37.66939,-97.28786],[37.669,-97.28735],[37.6691,-97.28723],[37.66781,-97.2853]]},{"n":"Tiny raskal gang","s":"Map of Kansas gangs (2024)","c":[[37.64028,-97.29124],[37.63912,-97.29751],[37.63644,-97.29699],[37.6364,-97.29077],[37.64028,-97.29124]]},{"n":"Oaklawn Boyz\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.61338,-97.2989],[37.61342,-97.29428],[37.61678,-97.29439],[37.61675,-97.29865],[37.61552,-97.29893],[37.61338,-97.2989]]},{"n":"Dead Everlasting Gangsters","s":"Map of Kansas gangs (2024)","c":[[37.60581,-97.30155],[37.60388,-97.30152],[37.60307,-97.3013],[37.60254,-97.30108],[37.60034,-97.29946],[37.6001,-97.2994],[37.59865,-97.29941],[37.59866,-97.29405],[37.60586,-97.29413],[37.60581,-97.30155]]},{"n":"Buc Lao Killers","s":"Map of Kansas gangs (2024)","c":[[37.61342,-97.29428],[37.61339,-97.29846],[37.61325,-97.29848],[37.61304,-97.29838],[37.61303,-97.29962],[37.61002,-97.30043],[37.60888,-97.30045],[37.60889,-97.30159],[37.60581,-97.30155],[37.60586,-97.29413],[37.61342,-97.29428]]},{"n":"Viet boyz\ud83d\udc2f","s":"Map of Kansas gangs (2024)","c":[[37.59846,-97.30051],[37.59574,-97.29961],[37.59669,-97.29412],[37.59849,-97.29378],[37.59846,-97.30051]]},{"n":"Asian boyz crip\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.64049,-97.2976],[37.63548,-97.29783],[37.63515,-97.2805],[37.64289,-97.28001],[37.64577,-97.28347],[37.64049,-97.2976]]},{"n":"Eightball King Crips (ICG)\u267f","s":"Map of Kansas gangs (2024)","c":[[37.63232,-97.32235],[37.63693,-97.32568],[37.63634,-97.3255],[37.63574,-97.32541],[37.63528,-97.32538],[37.63488,-97.32542],[37.62997,-97.32703],[37.6302,-97.32213],[37.63104,-97.32183],[37.63232,-97.32235]]},{"n":"South dale\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[38.96192,-94.71447],[38.95598,-94.71443],[38.95695,-94.70962],[38.96192,-94.71447]]},{"n":"Overland Park \ud83c\uddf2\ud83c\uddfd,\u274c3\ufe0f\u20e3,\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[38.98879,-94.68694],[38.97117,-94.6866],[38.97097,-94.6593],[38.98985,-94.6587],[38.98879,-94.68694]]},{"n":"Armordale\ud83c\uddf2\ud83c\uddfd,\u274c3\ufe0f\u20e3,\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.08943,-94.64568],[39.08063,-94.64533],[39.07957,-94.62645],[39.09089,-94.62782],[39.08943,-94.64568]]},{"n":"Argentine\ud83c\uddf2\ud83c\uddfd,\u267f\ufe0f,\ud83c\udf4a,\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.06239,-94.64697],[39.07319,-94.65075],[39.08039,-94.65367],[39.08219,-94.66079],[39.07919,-94.68079],[39.06233,-94.67873],[39.06239,-94.64697]]},{"n":"Dime block\u267f\ufe0f\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.14032,-94.63852],[39.13947,-94.64101],[39.13596,-94.63972],[39.13483,-94.63506],[39.13954,-94.63509],[39.14032,-94.63852]]},{"n":"5th street projectz\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.12156,-94.62152],[39.11873,-94.6215],[39.11857,-94.61868],[39.12146,-94.61879],[39.12156,-94.62152]]},{"n":"3-1 bricc city\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.12263,-94.61427],[39.12952,-94.61335],[39.12957,-94.61609],[39.12246,-94.61618],[39.12263,-94.61427]]},{"n":"Central ave \ud83c\uddf2\ud83c\uddfd,\u274c3\ufe0f\u20e3,\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.10355,-94.62889],[39.11024,-94.64738],[39.10768,-94.65888],[39.09259,-94.62876],[39.10355,-94.62889]]},{"n":"Osage park","s":"Map of Kansas gangs (2024)","c":[[37.63879,-97.37071],[37.62985,-97.37041],[37.62989,-97.36174],[37.63883,-97.36187],[37.63879,-97.37071]]},{"n":"Trailer parks","s":"Map of Kansas gangs (2024)","c":[[37.69389,-97.20761],[37.67996,-97.20753],[37.67962,-97.19173],[37.6822,-97.18924],[37.69429,-97.18993],[37.69389,-97.20761]]},{"n":"Windridge apts","s":"Map of Kansas gangs (2024)","c":[[37.64428,-97.37313],[37.64136,-97.37302],[37.64139,-97.37077],[37.64421,-97.37087],[37.64428,-97.37313]]},{"n":"Plaza apartments (the plaza)","s":"Map of Kansas gangs (2024)","c":[[37.66261,-97.30124],[37.66092,-97.30125],[37.66099,-97.29909],[37.66137,-97.29898],[37.66204,-97.29951],[37.66269,-97.29995],[37.66261,-97.30124]]},{"n":"Vato loco boyz (SD)\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[37.66467,-97.27162],[37.66464,-97.27815],[37.66085,-97.27814],[37.66097,-97.27155],[37.66467,-97.27162]]},{"n":"Vato loco boyz\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.0452,-100.92192],[37.04498,-100.92057],[37.04503,-100.91978],[37.04506,-100.91802],[37.04537,-100.91656],[37.04486,-100.91291],[37.0491,-100.91321],[37.05099,-100.91334],[37.05403,-100.91338],[37.05397,-100.91621],[37.0551,-100.92188],[37.0452,-100.92192]]},{"n":"BSF Mob","s":"Map of Kansas gangs (2024)","c":[[37.03963,-100.93628],[37.03656,-100.93636],[37.03666,-100.93131],[37.03962,-100.93147],[37.03966,-100.9361],[37.03963,-100.93628]]},{"n":"La Mirada locos 13","s":"Map of Kansas gangs (2024)","c":[[37.0364,-100.93124],[37.03628,-100.92648],[37.03609,-100.92605],[37.03797,-100.92258],[37.04232,-100.92258],[37.04237,-100.93129],[37.0364,-100.93124]]},{"n":"Master criminal boyz 13","s":"Map of Kansas gangs (2024)","c":[[37.04507,-100.92164],[37.04388,-100.92216],[37.044,-100.91989],[37.04267,-100.91992],[37.04267,-100.91454],[37.04344,-100.91291],[37.04477,-100.91307],[37.04507,-100.92164]]},{"n":"Liberal Kansas Nortenos 14","s":"Map of Kansas gangs (2024)","c":[[37.0323,-100.92213],[37.02502,-100.92215],[37.02498,-100.91254],[37.03235,-100.91286],[37.0323,-100.92213]]},{"n":"Nortenos 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.76603,-100.01689],[37.75385,-100.01827],[37.75246,-99.99539],[37.76535,-99.99557],[37.76559,-100.00632],[37.76603,-100.01689]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.75286,-100.02396],[37.75768,-100.02353],[37.75775,-100.03052],[37.75286,-100.03091],[37.75286,-100.02396]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.7465,-100.02076],[37.73906,-100.02801],[37.73363,-100.03586],[37.73394,-100.0175],[37.73122,-100.01715],[37.73133,-100.01488],[37.74622,-100.01441],[37.7465,-100.02076]]},{"n":"Gangster disciples\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.04427,-95.63609],[39.04432,-95.62445],[39.04525,-95.6229],[39.04858,-95.61861],[39.05205,-95.62921],[39.05018,-95.63535],[39.04696,-95.63555],[39.04427,-95.63609]]},{"n":"Gangster disciples \u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[39.02251,-95.65561],[39.01702,-95.65588],[39.01717,-95.65237],[39.02266,-95.65239],[39.02251,-95.65561]]},{"n":"Gangster disciples \ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.01608,-95.66929],[39.02252,-95.6692],[39.02288,-95.67538],[39.01581,-95.67491],[39.01608,-95.66929]]},{"n":"4 corner hustlers (solid 4s)4\ufe0f\u20e3\ud83c\udf77","s":"Map of Kansas gangs (2024)","c":[[39.02768,-95.67374],[39.02274,-95.6758],[39.02256,-95.67024],[39.02948,-95.66985],[39.02986,-95.6697],[39.02975,-95.67361],[39.02768,-95.67374]]},{"n":"Conservative vice lords\u262a\ufe0f\u2b50\ufe0f\ud83c\udfa9","s":"Map of Kansas gangs (2024)","c":[[39.00323,-95.67075],[39.00086,-95.67035],[39.00078,-95.66088],[39.00409,-95.66108],[39.00323,-95.67075]]},{"n":"Traveling vice lords \u271d\ufe0f\u2b50\ufe0f\ud83c\udfa9","s":"Map of Kansas gangs (2024)","c":[[39.00452,-95.6795],[39.00062,-95.68027],[39.00046,-95.67087],[39.00416,-95.67083],[39.00452,-95.6795]]},{"n":"4 corner hustlers4\ufe0f\u20e3\ud83c\udf77","s":"Map of Kansas gangs (2024)","c":[[39.01506,-95.65301],[39.01525,-95.66076],[39.00815,-95.6608],[39.00798,-95.65269],[39.01238,-95.65264],[39.01378,-95.65277],[39.01506,-95.65301]]},{"n":"Latin kings\ud83d\udc51","s":"Map of Kansas gangs (2024)","c":[[39.04597,-95.74315],[39.0468,-95.74315],[39.0466,-95.74531],[39.04569,-95.74649],[39.04397,-95.74647],[39.04379,-95.74308],[39.04597,-95.74315]]},{"n":"Eastside vato locos (EVL)","s":"Map of Kansas gangs (2024)","c":[[39.02614,-95.64649],[39.02617,-95.64718],[39.02239,-95.64741],[39.0225,-95.64465],[39.02604,-95.64463],[39.02614,-95.64649]]},{"n":"357 Crips \u267f\ufe0f\ud83e\udd21","s":"Map of Kansas gangs (2024)","c":[[39.06214,-95.6876],[39.06194,-95.69189],[39.06181,-95.69373],[39.05855,-95.6939],[39.05881,-95.68794],[39.06214,-95.6876]]},{"n":"Rollin 60 Crips \u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.0263,-95.66798],[39.0226,-95.66773],[39.0227,-95.65258],[39.02547,-95.65254],[39.0263,-95.66798]]},{"n":"Black Gangster disciples\ud83d\udd31\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.03718,-95.668],[39.03003,-95.67011],[39.03005,-95.65031],[39.03485,-95.65014],[39.03718,-95.668]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.03724,-95.64392],[39.03492,-95.6442],[39.03487,-95.63731],[39.04074,-95.6365],[39.04072,-95.64409],[39.03724,-95.64392]]},{"n":"Surenos 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.04939,-95.64399],[39.04032,-95.64407],[39.04074,-95.6365],[39.04925,-95.63622],[39.04939,-95.64399]]},{"n":"insane vice lords\u2b50\ufe0f\ud83c\udfa9","s":"Map of Kansas gangs (2024)","c":[[39.01295,-95.65124],[39.00868,-95.65167],[39.01152,-95.64707],[39.01348,-95.64742],[39.01295,-95.65124]]},{"n":"Latin kings\ud83e\udd81\ud83d\udc51\ud83c\udf1f","s":"Map of Kansas gangs (2024)","c":[[39.04358,-95.75323],[39.03698,-95.75401],[39.03645,-95.74336],[39.04379,-95.74308],[39.04358,-95.75323]]},{"n":"Nortenos 14 \u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.06539,-95.65019],[39.06246,-95.6489],[39.06153,-95.65422],[39.05853,-95.65474],[39.05819,-95.63225],[39.06639,-95.63182],[39.06539,-95.65019]]},{"n":"Latin kings \ud83d\udc51\ud83c\udf1f\ud83e\udd81","s":"Map of Kansas gangs (2024)","c":[[39.04401,-95.62319],[39.03628,-95.6213],[39.03721,-95.61401],[39.04421,-95.61375],[39.04401,-95.62319]]},{"n":"Maniac gangster disciples\u264d\ufe0f\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[39.015,-95.6981],[39.004,-95.70591],[39.0004,-95.70591],[38.9996,-95.68805],[39.015,-95.68702],[39.015,-95.6981]]},{"n":"Traveling vice lords\u271d\ufe0f\u2b50\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.02223,-95.70562],[39.01503,-95.70622],[39.01557,-95.69755],[39.0241,-95.69747],[39.02223,-95.70562]]},{"n":"Bloods( not sure wha kind)","s":"Map of Kansas gangs (2024)","c":[[39.0297,-95.65131],[39.02622,-95.65146],[39.02603,-95.6451],[39.02975,-95.64457],[39.0297,-95.65131]]},{"n":"Traveling vice lords \u271d\ufe0f\u2b50\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.00818,-95.66988],[39.00394,-95.67035],[39.00451,-95.66104],[39.00815,-95.6608],[39.00818,-95.66988]]},{"n":"4 corner hustler4\ufe0f\u20e3\ud83c\udf77","s":"Map of Kansas gangs (2024)","c":[[39.01086,-95.67905],[39.00642,-95.67845],[39.00452,-95.6795],[39.00416,-95.67083],[39.01076,-95.67025],[39.01086,-95.67905]]},{"n":"500 IFGB \ud83d\udd90\ud83c\udffc\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.0587,-95.68754],[39.05635,-95.68893],[39.05412,-95.68108],[39.05652,-95.68001],[39.0587,-95.68754]]},{"n":"2100YKG\ud83c\udfa9\u2b50\ufe0f\u271d\ufe0f,\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.02966,-95.66678],[39.02612,-95.6676],[39.02579,-95.65249],[39.02982,-95.6518],[39.02966,-95.66678]]},{"n":"2500YKG\ud83c\udfa9\u2b50\ufe0f\u271d\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.02266,-95.66901],[39.01876,-95.66923],[39.01884,-95.65843],[39.02241,-95.65822],[39.02266,-95.66901]]},{"n":"Newton ks\u274c3\ufe0f\u20e3,\u2721\ufe0f\ud83d\udd31,\u2721\ufe0f\ud83d\udd31\ud83d\ude08,\ud83e\udd1f\ud83c\udffc\ud83e\udd81\u2b50\ufe0f","s":"Map of Kansas gangs (2024)","c":[[38.08455,-97.35148],[38.06185,-97.36624],[38.04861,-97.37345],[38.03265,-97.37414],[38.01818,-97.37174],[38.02048,-97.32453],[38.05253,-97.3156],[38.07415,-97.31938],[38.08401,-97.33208],[38.08455,-97.35148]]},{"n":"Salina gangs","s":"Map of Kansas gangs (2024)","c":[[38.85955,-97.61123],[38.84057,-97.64281],[38.77502,-97.61535],[38.80098,-97.57621],[38.85955,-97.61123]]},{"n":"Emporia \u274c3\ufe0f\u20e3,\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[38.42716,-96.18801],[38.42662,-96.19402],[38.42591,-96.19187],[38.42716,-96.18801]]},{"n":"Emporia \u274c3\ufe0f\u20e3,\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[38.42591,-96.19187],[38.41411,-96.22818],[38.39178,-96.19282],[38.39138,-96.14836],[38.41156,-96.1487],[38.42591,-96.19187]]},{"n":"Hutchison ks\u274c3\ufe0f\u20e3,\u2721\ufe0f\ud83d\udd31","s":"Map of Kansas gangs (2024)","c":[[38.08776,-97.91525],[38.07965,-97.94855],[38.07452,-97.96194],[38.07209,-97.97602],[38.05425,-97.97808],[38.04343,-97.98803],[38.02234,-97.96434],[38.0126,-97.94958],[38.0126,-97.91594],[38.02639,-97.89671],[38.02558,-97.86856],[38.06263,-97.86066],[38.08344,-97.89671],[38.08776,-97.91525]]},{"n":"Leavenworth \u267f\ufe0f,\ud83c\udd7f\ufe0f,\ud83c\udd71\ufe0f,\ud83d\udc51,\u264a\ufe0f\ud83c\udfa9","s":"Map of Kansas gangs (2024)","c":[[39.32594,-94.95174],[39.27068,-94.95037],[39.26377,-94.90917],[39.33072,-94.91192],[39.32594,-94.95174]]},{"n":"Hays ks\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[38.90667,-99.34376],[38.90747,-99.35028],[38.90651,-99.34385],[38.90667,-99.34376]]},{"n":"Hays ks\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[38.90651,-99.34385],[38.88262,-99.35612],[38.86926,-99.33243],[38.86284,-99.32179],[38.8583,-99.31458],[38.86792,-99.30634],[38.87808,-99.29295],[38.8885,-99.28231],[38.89892,-99.31012],[38.90453,-99.33071],[38.90651,-99.34385]]},{"n":"Prospect ave surenos 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.99244,-100.88318],[37.98943,-100.88318],[37.98954,-100.87315],[37.99131,-100.87191],[37.99239,-100.8776],[37.99248,-100.8798],[37.99246,-100.88215],[37.99252,-100.88262],[37.99244,-100.88318]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.99123,-100.87308],[37.98954,-100.87315],[37.98947,-100.86936],[37.99137,-100.86945],[37.99141,-100.87102],[37.99123,-100.87308]]},{"n":"El dorado\ud83c\udd71\ufe0f\u267f\ufe0f\u2721\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.84057,-96.88482],[37.81372,-96.90439],[37.79392,-96.88001],[37.79026,-96.85375],[37.79548,-96.8413],[37.80938,-96.8371],[37.83894,-96.84053],[37.84057,-96.88482]]},{"n":"Sureno 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.40132,-101.04585],[39.39987,-101.04593],[39.4001,-101.03631],[39.40114,-101.03629],[39.40132,-101.04585]]},{"n":"Southside lokotes 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[39.39404,-101.05461],[39.39272,-101.05464],[39.39303,-101.0452],[39.3936,-101.04454],[39.39424,-101.04416],[39.39421,-101.04604],[39.39404,-101.05461]]},{"n":"Independence ks \ud83d\udd31\u2721\ufe0f,\u274c3\ufe0f\u20e3,\u267f\ufe0f,\ud83c\udd71\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.25137,-95.71516],[37.23702,-95.72271],[37.2228,-95.73198],[37.21105,-95.70983],[37.21105,-95.69009],[37.2254,-95.68906],[37.22663,-95.69953],[37.24918,-95.69662],[37.25137,-95.71516]]},{"n":"Manhattan ks\ud83c\udd71\ufe0f\ud83d\udc6c,\ud83d\udd31\u2721\ufe0f,\ud83d\udc4d\ud83c\udffd\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[39.22885,-96.58987],[39.20837,-96.63381],[39.18629,-96.63724],[39.16606,-96.56446],[39.18495,-96.55004],[39.22885,-96.58987]]},{"n":"GMB CRIPS\u267f\ufe0f","s":"Map of Kansas gangs (2024)","c":[[37.9454,-100.79219],[37.94469,-100.79232],[37.93985,-100.78459],[37.94022,-100.78313],[37.9456,-100.78352],[37.9454,-100.79219]]},{"n":"Nortenos 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.97979,-100.89698],[37.9789,-100.8993],[37.97504,-100.8999],[37.97499,-100.89407],[37.9787,-100.89344],[37.97979,-100.89698]]},{"n":"MCB 13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.95938,-100.81094],[37.95515,-100.81083],[37.9531,-100.81095],[37.9529,-100.80675],[37.95629,-100.8063],[37.95723,-100.80658],[37.95725,-100.80705],[37.95768,-100.80705],[37.95773,-100.8083],[37.95691,-100.80842],[37.95697,-100.81036],[37.95948,-100.81053],[37.95938,-100.81094]]},{"n":"WCSx13\u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.97151,-100.89266],[37.96788,-100.89268],[37.96605,-100.88328],[37.97165,-100.88354],[37.97151,-100.89266]]},{"n":"WCSx13 \u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.59103,-101.36697],[37.58363,-101.36718],[37.58368,-101.35448],[37.59113,-101.35435],[37.59118,-101.36414],[37.59103,-101.36697]]},{"n":"MS-13 \u274c3\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.9676,-100.82886],[37.96041,-100.82892],[37.96049,-100.81952],[37.96404,-100.81989],[37.96418,-100.82371],[37.96783,-100.8236],[37.9676,-100.82886]]},{"n":"Westside aztecas","s":"Map of Kansas gangs (2024)","c":[[37.98071,-100.86561],[37.98174,-100.87121],[37.9824,-100.87168],[37.98218,-100.87516],[37.97477,-100.87475],[37.97501,-100.86552],[37.98071,-100.86561]]},{"n":"Tiny town nortenos 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.96399,-100.84492],[37.96224,-100.84491],[37.96208,-100.84176],[37.96401,-100.84167],[37.96399,-100.84492]]},{"n":"BDP nortenos 14\u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.57211,-101.35814],[37.57192,-101.35821],[37.56921,-101.35824],[37.56916,-101.35407],[37.57219,-101.35411],[37.57216,-101.3552],[37.57293,-101.3552],[37.57288,-101.35705],[37.57206,-101.3573],[37.57211,-101.35814]]},{"n":"I.E 14 \u274c4\ufe0f\u20e3","s":"Map of Kansas gangs (2024)","c":[[37.57411,-101.34509],[37.56939,-101.34504],[37.56916,-101.33612],[37.57136,-101.3365],[37.57214,-101.33653],[37.57411,-101.34509]]},{"n":"SNO\ud83c\udd71\ufe0f\ud83d\udd90\ud83c\udffc","s":"Map of Kansas gangs (2024)","c":[[38.96195,-95.22358],[38.95699,-95.22349],[38.95692,-95.21971],[38.96246,-95.22004],[38.96254,-95.22306],[38.96195,-95.22358]]},{"n":"South area","s":"Map of Kansas gangs (2024)","c":[[37.60394,-97.31573],[37.59376,-97.31616],[37.59354,-97.30614],[37.60418,-97.30925],[37.60394,-97.31573]]},{"n":"Emery gardens apt","s":"Map of Kansas gangs (2024)","c":[[37.61829,-97.31577],[37.61647,-97.31582],[37.61655,-97.31146],[37.61863,-97.31144],[37.61854,-97.31568],[37.61829,-97.31577]]},{"n":"Manor estates","s":"Map of Kansas gangs (2024)","c":[[37.62624,-97.37044],[37.62243,-97.37065],[37.6224,-97.35245],[37.6277,-97.35233],[37.62797,-97.36855],[37.62726,-97.37039],[37.62624,-97.37044]]}];
+
+    const DEFAULT_PROTESTS = [
+      { name: "Moscow Protests (Russia)", coords: [55.7558, 37.6173], note: "Anti-war vigils, arrests & civic dissent" },
+      { name: "Saint Petersburg Protests (Russia)", coords: [59.9343, 30.3351], note: "Opposition memorials & street protests" },
+      { name: "Yekaterinburg Protests (Russia)", coords: [56.8389, 60.6057], note: "Regional civic & mobilization unrest" },
+      { name: "Kazan Protests (Russia)", coords: [55.7879, 49.1233], note: "Tatarstan civic & policy demonstrations" },
+      { name: "India Nationwide Protests (New Delhi)", coords: [28.6139, 77.2090], note: "#1 on ACLED 2026 Civil Unrest Index" },
+      { name: "US Protests (Washington, D.C.)", coords: [38.9072, -77.0369], note: "Top-3 globally in 2026 protests" },
+      { name: "France Protests (Paris)", coords: [48.8566, 2.3522], note: "Top-3 globally in 2026 protests" },
+      { name: "Lyon Protests", coords: [45.7640, 4.8357], note: "2026 regional street rallies" },
+      { name: "Marseille Protests", coords: [43.2965, 5.3698], note: "2026 port & union pickets" },
+      { name: "Tirana Flamingo Revolution (Albania)", coords: [41.3275, 19.8187], note: "2026 anti-government & student clashes" },
+      { name: "Vienna Student Protests (Austria)", coords: [48.2082, 16.3738], note: "2026 higher-education protests" },
+      { name: "Brussels & Liège Protests (Belgium)", coords: [50.8503, 4.3517], note: "2026 education & school protests" },
+      { name: "Beirut Protests (Lebanon)", coords: [33.8938, 35.5018], note: "2026 Hezbollah anti-government rallies" },
+      { name: "Tel Aviv Protests (Israel)", coords: [32.0853, 34.7818], note: "2026 anti-government clashes" },
+      { name: "Tbilisi Protests (Georgia)", coords: [41.7151, 44.8271], note: "Civic & governance demonstrations" },
+      { name: "Belgrade Protests (Serbia)", coords: [44.7866, 20.4489], note: "Mass urban protests" }
     ];
 
-    const map = L.map('map').setView([41.15, -81.36], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-    const activeLayer = L.featureGroup().addTo(map);
+    const DEFAULT_GAS = [
+      { name: "LAC Standoff (Ladakh–Arunachal)", status: "heat", points: [[34.7, 78.2], [30.9, 79.3], [27.9, 88.6], [28.3, 94.5]] },
+      { name: "Donetsk Corridor", status: "war", points: [[48.92, 37.82], [48.55, 37.75], [48.18, 37.55], [47.82, 37.25]] },
+      { name: "Mexico Cartel Route", status: "contested", points: [[31.2, -110.8], [24.8, -107.4], [19.7, -101.2], [25.9, -97.5]] },
+      { name: "Andean Narco Corridor", status: "contested", points: [[4.5, -76.5], [-0.2, -79.5], [-2.2, -79.9]] },
+      { name: "Taiwan Strait Pressure", status: "contested", points: [[25.45, 120.45], [24.20, 119.55], [22.85, 118.95]] },
+      { name: "Southern Syria / Golan", status: "conflict", points: [[33.25, 35.85], [32.72, 36.58], [32.65, 37.25]] },
+      { name: "Saudi–Yemen Border", status: "war", points: [[16.95, 42.65], [17.48, 44.15], [17.55, 45.65]] },
+      { name: "Strait of Hormuz", status: "war", points: [[26.85, 55.60], [26.55, 56.35], [25.95, 57.10]] },
+      { name: "Sudan Corridor", status: "civil", points: [[15.60, 32.53], [14.20, 29.80], [13.63, 25.35]] },
+      { name: "Durand Line", status: "conflict", points: [[34.10, 71.10], [32.85, 69.50], [31.10, 66.85]] }
+    ];
 
-    let zipArchive = null;
-    let regionRegex = null;
+    const DEFAULT_LINES = [
+      { name: "India–China LAC", status: "contested", points: [[35.4, 77.9], [32.8, 79.2], [30.4, 79.9], [27.9, 88.8], [28.4, 95.8]] },
+      { name: "Donetsk Frontline", status: "war", points: [[48.92, 37.82], [48.55, 37.75], [48.18, 37.55], [47.82, 37.25]] },
+      { name: "Taiwan Strait Median", status: "contested", points: [[25.45, 120.45], [24.20, 119.55], [22.85, 118.95]] },
+      { name: "Thailand–Cambodia Disputed Border", status: "heat", points: [[14.4, 102.9], [14.4, 104.7], [14.2, 105.2]] },
+      { name: "Israel–Lebanon Blue Line", status: "war", points: [[33.09, 35.10], [33.15, 35.45], [33.27, 35.72]] },
+      { name: "Korean DMZ", status: "heat", points: [[37.95, 126.65], [38.25, 127.35], [38.61, 128.36]] }
+    ];
 
-    const listEl = document.getElementById('list');
-    const searchEl = document.getElementById('search');
-    const statusEl = document.getElementById('status');
+    const DEFAULT_SHAPES = [
+      { type: "circle", name: "Strait of Hormuz Chokepoint", status: "war", center: [26.56, 56.25], radius: 110000 },
+      { type: "circle", name: "Ras Tanura Alert Zone", status: "war", center: [26.64, 50.16], radius: 120000 },
+      { type: "circle", name: "Taiwan ADIZ Watch Bubble", status: "contested", center: [23.9, 120.4], radius: 145000 }
+    ];
 
-    function renderList() {
-      const q = searchEl.value.trim().toLowerCase();
-      listEl.innerHTML = '';
-      MANIFEST.forEach(([path, size], idx) => {
-        const label = path.replace(/^Maps\//, '');
-        if (q && !label.toLowerCase().includes(q)) return;
-        if (regionRegex && !regionRegex.test(label.toLowerCase())) return;
-        const row = document.createElement('div');
-        row.className = 'item';
-        row.innerHTML = `<span>${label}</span><span class="size">${size} B</span>`;
-        row.onclick = () => selectEntry(idx, row);
-        listEl.appendChild(row);
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return {
+        countries: structuredClone(DEFAULT_COUNTRIES),
+        subnational: structuredClone(DEFAULT_SUBNATIONAL),
+        protests: structuredClone(DEFAULT_PROTESTS),
+        gas: structuredClone(DEFAULT_GAS),
+        lines: structuredClone(DEFAULT_LINES),
+        shapes: structuredClone(DEFAULT_SHAPES)
+      };
+    }
+
+    let state = loadState();
+    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    function matchCountryConfig(feature, dict) {
+      const name = (feature.properties.name || feature.properties.ADMIN || "").trim().toLowerCase();
+      const id = (feature.id || feature.properties.ISO_A3 || "").trim().toUpperCase();
+      if (name === "albania" || id === "ALB") return dict["albania"] || null;
+      return dict[name] || null;
+    }
+
+    const map = L.map("map", { center: [39.5, -96.5], zoom: 4, zoomControl: false, worldCopyJump: true });
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+
+    const basemaps = {
+      dark: L.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 18 }),
+      voyager: L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${CARTO_KEY}`, { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 18 }),
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap contributors", maxZoom: 18 })
+    };
+    let activeBasemap = basemaps.dark.addTo(map);
+
+    map.createPane("countryPane").style.zIndex = 220;
+    map.createPane("gasPane").style.zIndex = 310;
+    map.getPane("gasPane").style.pointerEvents = "none";
+    map.createPane("shapePane").style.zIndex = 350;
+    map.createPane("linePane").style.zIndex = 410;
+    map.createPane("protestPane").style.zIndex = 520;
+    map.createPane("gangAreasPane").style.zIndex = 515;
+
+    function getRendererSvg(layer) {
+      const renderer = layer._renderer || map.getRenderer(layer);
+      if (renderer && renderer._container && renderer._container.tagName === "svg") {
+        return renderer._container;
+      }
+      return document.querySelector(".leaflet-countryPane-pane svg, .leaflet-overlay-pane svg");
+    }
+
+    function ensureHatchPattern(svg, color, angle) {
+      if (!svg) return null;
+      const id = `hatch-${color.replace("#", "")}-${angle}`;
+      if (svg.querySelector(`#${id}`)) return `url(#${id})`;
+
+      let defs = svg.querySelector("defs");
+      if (!defs) {
+        defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+        svg.insertBefore(defs, svg.firstChild);
+      }
+
+      const pattern = document.createElementNS("http://www.w3.org/2000/svg", "pattern");
+      pattern.setAttribute("id", id);
+      pattern.setAttribute("width", "10");
+      pattern.setAttribute("height", "10");
+      pattern.setAttribute("patternUnits", "userSpaceOnUse");
+      pattern.setAttribute("patternTransform", `rotate(${angle})`);
+
+      const stripe = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      stripe.setAttribute("x", "0");
+      stripe.setAttribute("y", "0");
+      stripe.setAttribute("width", "4");
+      stripe.setAttribute("height", "10");
+      stripe.setAttribute("fill", color);
+      stripe.setAttribute("fill-opacity", "0.72");
+
+      pattern.appendChild(stripe);
+      defs.appendChild(pattern);
+      return `url(#${id})`;
+    }
+
+    const stripedTargets = [];
+
+    function paintStripePath(target, status, color) {
+      const el = target._path;
+      if (!el) return;
+      const angle = status === "occupied" ? 45 : -45;
+      const svg = getRendererSvg(target);
+      const url = ensureHatchPattern(svg, color, angle);
+      if (url) {
+        el.setAttribute("fill", url);
+        el.setAttribute("fill-opacity", "1");
+      }
+      el.setAttribute("stroke", "none");
+      el.setAttribute("stroke-width", "0");
+      el.setAttribute("stroke-opacity", "0");
+    }
+
+    function applyStripeFill(layer, status, color) {
+      if (status !== "occupied" && status !== "contested") return;
+      const register = (target) => {
+        stripedTargets.push({ target, status, color });
+        paintStripePath(target, status, color);
+      };
+      if (layer.eachLayer) {
+        layer.eachLayer(child => register(child));
+      } else {
+        register(layer);
+      }
+      layer.on("add", () => {
+        if (layer.eachLayer) layer.eachLayer(child => register(child));
+        else register(layer);
+      });
+      requestAnimationFrame(() => {
+        if (layer.eachLayer) layer.eachLayer(child => paintStripePath(child, status, color));
+        else paintStripePath(layer, status, color);
       });
     }
 
-    async function selectEntry(idx, rowEl) {
-      document.querySelectorAll('.item.active').forEach(el => el.classList.remove('active'));
-      rowEl.classList.add('active');
-      const [path] = MANIFEST[idx];
-      if (!zipArchive) {
-        statusEl.textContent = `Load GangAreas.zip first to unpack ${path.split('/').pop()}`;
-        return;
+    map.on("zoomend moveend", () => {
+      stripedTargets.forEach(({ target, status, color }) => paintStripePath(target, status, color));
+    });
+
+    function getHighlightStyle(cfg, isCountryLayer = false) {
+      const color = (STATUS_META[cfg.status] || STATUS_META.heat).color;
+      const tNorm = Math.max(0, Math.min(100, Number(cfg.tension ?? 50))) / 100;
+      if (!isCountryLayer && (cfg.status === "occupied" || cfg.status === "contested")) {
+        return {
+          stroke: false,
+          weight: 0,
+          opacity: 0,
+          fill: true,
+          fillColor: color,
+          fillOpacity: 0.92
+        };
       }
-      const file = zipArchive.file(path) || zipArchive.file(decodeURIComponent(path));
-      if (!file) {
-        statusEl.textContent = `Not found inside ZIP: ${path}`;
-        return;
+      if (cfg.hollow || cfg.status === "heat" || isCountryLayer) {
+        return {
+          color,
+          weight: 1.8 + tNorm * 1.4,
+          opacity: cfg.hollow || cfg.status === "heat" ? 0.85 : 0.92,
+          dashArray: cfg.status === "heat" ? "5 4" : "6 4",
+          fillColor: color,
+          fillOpacity: 0
+        };
       }
-      const kmzZip = await JSZip.loadAsync(await file.async('arraybuffer'));
-      const kmlName = Object.keys(kmzZip.files).find(n => n.toLowerCase().endsWith('.kml'));
-      if (!kmlName) {
-        statusEl.textContent = `No KML inside ${path}`;
-        return;
+      return {
+        color,
+        weight: 1.5 + tNorm * 1.3,
+        opacity: 0.92,
+        fillColor: color,
+        fillOpacity: 0.14 + tNorm * 0.28
+      };
+    }
+
+    const countryLayer = L.layerGroup().addTo(map);
+    const subnationalLayer = L.layerGroup().addTo(map);
+    const gasLayer = L.layerGroup().addTo(map);
+    const shapeLayer = L.layerGroup().addTo(map);
+    const lineLayer = L.layerGroup().addTo(map);
+    const protestLayer = L.layerGroup().addTo(map);
+    const gangAreasLayer = L.layerGroup().addTo(map);
+
+    let worldGeoJSON = null;
+
+    function statusAllowed(status) {
+      const el = document.getElementById(`flt-${status}`);
+      return el ? el.checked : true;
+    }
+
+    function renderCountries() {
+      stripedTargets.length = 0;
+      countryLayer.clearLayers();
+      subnationalLayer.clearLayers();
+      if (!document.getElementById("lyr-countries").checked) return;
+
+      if (worldGeoJSON) {
+        L.geoJSON(worldGeoJSON, {
+          pane: "countryPane",
+          style: (feat) => {
+            const cfg = matchCountryConfig(feat, state.countries);
+            if (!cfg || !statusAllowed(cfg.status)) return { opacity: 0, fillOpacity: 0, weight: 0 };
+            return getHighlightStyle(cfg, true);
+          },
+          onEachFeature: (feat, layer) => {
+            const name = (feat.properties.name || feat.properties.ADMIN || "").trim().toLowerCase();
+            const cfg = matchCountryConfig(feat, state.countries);
+            if (!cfg) return;
+            const zoneLabel = getZoneLabel(cfg);
+            layer.bindTooltip(`<strong>${cfg.name}</strong><br>${zoneLabel} · Tension ${cfg.tension}/100`, { sticky: true });
+            layer.on("click", () => openTensionCard("country", name));
+          }
+        }).addTo(countryLayer);
       }
-      const xml = new DOMParser().parseFromString(await kmzZip.files[kmlName].async('string'), 'text/xml');
-      const geo = toGeoJSON.kml(xml);
-      activeLayer.clearLayers();
-      const layer = L.geoJSON(geo, {
-        onEachFeature: (f, l) => {
-          const name = f?.properties?.name || 'Feature';
-          const desc = f?.properties?.description || '';
-          l.bindPopup(`<strong>${name}</strong>${desc ? `<div>${desc}</div>` : ''}`);
+
+      Object.entries(state.subnational).forEach(([key, cfg]) => {
+        if (!statusAllowed(cfg.status)) return;
+        const meta = STATUS_META[cfg.status] || STATUS_META.heat;
+        const zoneLabel = getZoneLabel(cfg);
+        const poly = L.polygon(cfg.coords, { ...getHighlightStyle(cfg, false), pane: "countryPane" })
+          .bindTooltip(`<strong>${cfg.name}</strong><br>${zoneLabel} · Tension ${cfg.tension}/100`, { sticky: true })
+          .on("click", () => openTensionCard("subnational", key))
+          .addTo(subnationalLayer);
+        applyStripeFill(poly, cfg.status, meta.color);
+      });
+    }
+
+
+    function renderGangAreas() {
+      gangAreasLayer.clearLayers();
+      const cb = document.getElementById("lyr-gang-areas");
+      if (cb && !cb.checked) return;
+      KMZ_GANG_POLYS.forEach(p => {
+        const poly = L.polygon(p.c, {
+          pane: "shapePane",
+          color: "#facc15",
+          weight: 1.4,
+          opacity: 0.9,
+          fillColor: "#facc15",
+          fillOpacity: 0.28
+        })
+          .bindTooltip(`<strong>${p.n.replace(/</g, "&lt;")}</strong><br><span style="font-size:10px">${p.s.replace(/</g, "&lt;")}</span>`, { sticky: true })
+          .bindPopup(`<div style="font-size:12px;color:#07090e;min-width:160px;"><strong>${p.n.replace(/</g, "&lt;")}</strong><br><span style="color:#475569;font-size:11px;">${p.s.replace(/</g, "&lt;")}</span></div>`)
+          .addTo(gangAreasLayer);
+        applyStripeFill(poly, "contested", "#facc15");
+      });
+      DEFAULT_GANG_AREAS.forEach(g => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="gang-default-marker"><span class="gang-default-dot"></span><span class="gang-default-label">${g.name.replace(/</g, "&lt;")}</span></div>`,
+          iconSize: [10, 10],
+          iconAnchor: [5, 5]
+        });
+        const popupHtml = `<div style="font-size:12px;color:#07090e;min-width:180px;"><strong>${g.name.replace(/</g, "&lt;")}</strong><br><span style="color:#475569;font-size:11px;">GangAreas.zip KMZ</span>${g.url ? `<br><a href="${g.url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:700;display:inline-block;margin-top:4px;">Open Google My Maps ↗</a>` : ""}</div>`;
+        L.marker(g.coords, { icon, pane: "gangAreasPane" })
+          .bindTooltip(`<strong>${g.name.replace(/</g, "&lt;")}</strong>`, { sticky: true })
+          .bindPopup(popupHtml)
+          .addTo(gangAreasLayer);
+      });
+    }
+
+    function renderProtests() {
+      protestLayer.clearLayers();
+      if (!document.getElementById("lyr-protests").checked) return;
+      (state.protests || []).forEach(p => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="protest-dot-marker"><span class="protest-dot"></span><span class="protest-label">${p.name}</span></div>`,
+          iconSize: [10, 10],
+          iconAnchor: [5, 5]
+        });
+        L.marker(p.coords, { icon, pane: "protestPane" })
+          .bindTooltip(`<strong>${p.name}</strong><br>${p.note || "2026 Protest activity"}`, { sticky: true })
+          .addTo(protestLayer);
+      });
+    }
+
+    function renderGas() {
+      gasLayer.clearLayers();
+      if (!document.getElementById("lyr-gas").checked) return;
+      state.gas.forEach(g => {
+        if (!statusAllowed(g.status)) return;
+        const color = (STATUS_META[g.status] || STATUS_META.heat).color;
+        L.polyline(g.points, { pane: "gasPane", color, weight: 26, opacity: 0.52, lineCap: "round", lineJoin: "round", className: "gas-corridor-svg gas-pulse" }).addTo(gasLayer);
+        L.polyline(g.points, { pane: "gasPane", color, weight: 10, opacity: 0.78, lineCap: "round", lineJoin: "round", className: "gas-corridor-svg" }).addTo(gasLayer);
+      });
+    }
+
+    function renderLines() {
+      lineLayer.clearLayers();
+      if (!document.getElementById("lyr-lines").checked) return;
+      state.lines.forEach(l => {
+        if (!statusAllowed(l.status)) return;
+        const color = (STATUS_META[l.status] || STATUS_META.heat).color;
+        L.polyline(l.points, { pane: "linePane", color, weight: 2.8, opacity: 0.95, dashArray: "8 6", className: "battle-line-animated" })
+          .bindTooltip(`<strong>${l.name}</strong>`, { sticky: true }).addTo(lineLayer);
+      });
+    }
+
+    function renderShapes() {
+      shapeLayer.clearLayers();
+      if (!document.getElementById("lyr-shapes").checked) return;
+      state.shapes.forEach(s => {
+        if (!statusAllowed(s.status)) return;
+        const color = (STATUS_META[s.status] || STATUS_META.heat).color;
+        if (s.type === "circle") {
+          L.circle(s.center, { pane: "shapePane", radius: s.radius || 90000, color, weight: 1.8, dashArray: "4 4", fillColor: color, fillOpacity: 0.14 })
+            .bindTooltip(`<strong>${s.name}</strong>`, { sticky: true }).addTo(shapeLayer);
+        } else if (s.type === "polygon") {
+          const poly = L.polygon(s.points, { ...getHighlightStyle({ status: s.status, tension: 70 }, false), pane: "shapePane" })
+            .bindTooltip(`<strong>${s.name}</strong>`, { sticky: true }).addTo(shapeLayer);
+          applyStripeFill(poly, s.status, color);
         }
-      }).addTo(activeLayer);
-      if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [24, 24] });
-      statusEl.textContent = `Rendered ${path.split('/').pop()}`;
+      });
     }
 
-    async function loadZipBuffer(buf, label) {
-      zipArchive = await JSZip.loadAsync(buf);
-      statusEl.textContent = `Loaded ${label} (${Object.keys(zipArchive.files).length} entries). Click any map.`;
+    function renderAll() {
+      renderCountries();
+      renderProtests();
+      renderGangAreas();
+      renderGas();
+      renderLines();
+      renderShapes();
+      renderHotspotList();
     }
 
-    document.getElementById('zipFile').addEventListener('change', async (e) => {
-      const f = e.target.files[0];
-      if (f) await loadZipBuffer(await f.arrayBuffer(), f.name);
-    });
+    fetch("https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json")
+      .then(r => r.json())
+      .then(data => { worldGeoJSON = data; renderCountries(); })
+      .catch(() => {});
 
-    document.getElementById('tryLocalZip').addEventListener('click', async () => {
-      try {
-        const res = await fetch('./GangAreas.zip');
-        if (!res.ok) throw new Error(res.status);
-        await loadZipBuffer(await res.arrayBuffer(), './GangAreas.zip');
-      } catch {
-        statusEl.textContent = 'Could not fetch ./GangAreas.zip — use the file picker above.';
-      }
-    });
+    let selectedRef = null;
+    function openTensionCard(kind, key) {
+      const cfg = kind === "country" ? state.countries[key] : state.subnational[key];
+      if (!cfg) return;
+      selectedRef = { kind, key };
+      const meta = STATUS_META[cfg.status] || STATUS_META.heat;
+      const isHollow = !!(cfg.hollow || cfg.status === "heat");
+      document.getElementById("tc-name").textContent = cfg.name;
+      const badge = document.getElementById("tc-badge");
+      badge.textContent = getZoneLabel(cfg) + (isHollow ? " (Outline)" : "");
+      badge.style.background = meta.color;
+      document.getElementById("tc-tension-val").textContent = `${cfg.tension} / 100`;
+      const fill = document.getElementById("tc-meter-fill");
+      fill.style.width = `${cfg.tension}%`;
+      fill.style.background = meta.color;
+      document.getElementById("tc-summary").textContent = cfg.summary || "";
+      document.getElementById("tc-factions").textContent = cfg.factions?.length ? `Key actors: ${cfg.factions.join(" · ")}` : "";
+      document.getElementById("tc-edit-status").value = cfg.status;
+      document.getElementById("tc-edit-tension").value = cfg.tension;
+      document.getElementById("tc-edit-hollow").checked = isHollow;
+      document.getElementById("tension-card").classList.add("open");
+    }
 
-    document.querySelectorAll('.chips button').forEach(btn => {
-      btn.onclick = () => {
-        const pat = btn.dataset.q;
-        regionRegex = pat ? new RegExp(pat) : null;
-        renderList();
+    document.getElementById("tc-close").onclick = () => document.getElementById("tension-card").classList.remove("open");
+    document.getElementById("tc-save-btn").onclick = () => {
+      if (!selectedRef) return;
+      const cfg = selectedRef.kind === "country" ? state.countries[selectedRef.key] : state.subnational[selectedRef.key];
+      cfg.status = document.getElementById("tc-edit-status").value;
+      cfg.tension = Math.max(0, Math.min(100, Number(document.getElementById("tc-edit-tension").value) || 0));
+      cfg.hollow = document.getElementById("tc-edit-hollow").checked;
+      saveState(); renderAll(); openTensionCard(selectedRef.kind, selectedRef.key);
+    };
+    document.getElementById("tc-fly-btn").onclick = () => {
+      if (!selectedRef) return;
+      const cfg = selectedRef.kind === "country" ? state.countries[selectedRef.key] : state.subnational[selectedRef.key];
+      if (cfg.center) map.flyTo(cfg.center, selectedRef.kind === "subnational" ? 9 : 5, { duration: 0.7 });
+    };
+
+    let currentCat = "all";
+    function renderHotspotList() {
+      const q = document.getElementById("hotspot-search").value.trim().toLowerCase();
+      const list = document.getElementById("hotspot-list");
+      const entries = [
+        ...Object.entries(state.countries).map(([k, v]) => ({ kind: "country", key: k, ...v })),
+        ...Object.entries(state.subnational).map(([k, v]) => ({ kind: "subnational", key: k, ...v }))
+      ].filter(item => {
+        if (currentCat !== "all" && item.category !== currentCat) return false;
+        if (q && !item.name.toLowerCase().includes(q) && !(item.summary || "").toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => b.tension - a.tension);
+
+      list.innerHTML = entries.map(item => {
+        const meta = STATUS_META[item.status] || STATUS_META.heat;
+        const hollowMark = (item.hollow || item.status === "heat") ? " ○" : "";
+        return `
+          <div class="hotspot-card" style="border-left-color:${meta.color}" data-kind="${item.kind}" data-key="${item.key}">
+            <div class="hotspot-top"><span>${item.name}${hollowMark}</span><span style="color:${meta.color}">${item.tension}</span></div>
+            <div class="hotspot-meta"><span>${getZoneLabel(item)}</span><span>${item.category || "major"}</span></div>
+          </div>`;
+      }).join("");
+
+      list.querySelectorAll(".hotspot-card").forEach(el => {
+        el.onclick = () => {
+          const { kind, key } = el.dataset;
+          openTensionCard(kind, key);
+          const cfg = kind === "country" ? state.countries[key] : state.subnational[key];
+          if (cfg.center) map.flyTo(cfg.center, kind === "subnational" ? 9 : 5, { duration: 0.7 });
+        };
+      });
+    }
+
+    document.getElementById("hotspot-search").oninput = renderHotspotList;
+    document.querySelectorAll(".chip").forEach(ch => {
+      ch.onclick = () => {
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        ch.classList.add("active");
+        currentCat = ch.dataset.cat;
+        renderHotspotList();
       };
     });
 
-    searchEl.addEventListener('input', renderList);
-    renderList();
+    let feedOnlySinceOpen = false;
+    let cachedFeedItems = [];
+
+    function buildLookbackSeedItems() {
+      const mins = [28, 24, 19, 14, 9, 4];
+      const templates = [
+        { title: "Removed full-country stripe overlap on Mexico & cartel nations (v18)", source: "LOOKBACK-30M", url: "#" },
+        { title: "Yellow stripes now render exclusively on subnational cartel/gang corridors", source: "LOOKBACK-30M", url: "#" },
+        { title: "Ohio & US metro gang stripe markers remain active", source: "LOOKBACK-30M", url: "#" },
+        { title: "Ukraine occupied arc remains unified borderless stripe zone", source: "LOOKBACK-30M", url: "#" },
+        { title: "Iran War 2026: Maritime standoff & security posture", source: "LOOKBACK-30M", url: "#" },
+        { title: "Taiwan Strait: Active monitoring log", source: "LOOKBACK-30M", url: "#" }
+      ];
+      return templates.map((t, i) => {
+        const ts = SESSION_OPEN_MS - mins[i] * 60 * 1000;
+        return { ...t, ts, time: new Date(ts).toLocaleTimeString() + " (-" + mins[i] + "m)", isLookback: true };
+      });
+    }
+
+    function parseGdeltDate(seen) {
+      if (!seen || seen.length < 14) return Date.now();
+      const y = seen.slice(0, 4), m = seen.slice(4, 6), d = seen.slice(6, 8);
+      const hh = seen.slice(9, 11), mm = seen.slice(11, 13), ss = seen.slice(13, 15);
+      const parsed = Date.parse(`${y}-${m}-${d}T${hh}:${mm}:${ss}Z`);
+      return Number.isNaN(parsed) ? Date.now() : parsed;
+    }
+
+    async function fetchLiveConflictFeed() {
+      const statusEl = document.getElementById("live-feed-status");
+      statusEl.textContent = "SYNCING...";
+      statusEl.classList.remove("offline");
+
+      const lookbackItems = buildLookbackSeedItems();
+      const q = encodeURIComponent('(Ukraine OR Russia protest OR cartel OR Haiti gang OR India China LAC OR protest OR Iran) 2026');
+      const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=artlist&maxrecords=16&format=json&sort=datedesc`;
+
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const articles = Array.isArray(data.articles) ? data.articles : [];
+        const liveItems = articles.map(a => {
+          const ts = parseGdeltDate(a.seendate);
+          return {
+            title: a.title || "Untitled report",
+            source: a.domain || "GDELT",
+            ts,
+            time: new Date(ts).toLocaleTimeString(),
+            url: a.url || "#",
+            isLookback: ts < SESSION_OPEN_MS && ts >= LOOKBACK_30M_MS
+          };
+        });
+        cachedFeedItems = [...liveItems, ...lookbackItems].sort((a, b) => b.ts - a.ts).slice(0, 24);
+        localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify({ updatedAt: Date.now(), items: cachedFeedItems }));
+        renderLiveFeed();
+        statusEl.textContent = `LIVE · ${new Date().toLocaleTimeString()}`;
+      } catch (_) {
+        const saved = JSON.parse(localStorage.getItem(FEED_STORAGE_KEY) || "null");
+        cachedFeedItems = saved?.items?.length ? saved.items : lookbackItems;
+        renderLiveFeed();
+        statusEl.textContent = "OFFLINE / 30M LOG";
+        statusEl.classList.add("offline");
+      }
+    }
+
+    function renderLiveFeed() {
+      const visible = feedOnlySinceOpen
+        ? cachedFeedItems.filter(it => !it.isLookback && it.ts >= SESSION_OPEN_MS)
+        : cachedFeedItems;
+      document.getElementById("live-feed-list").innerHTML = (visible.length ? visible : cachedFeedItems).map(item => `
+        <div class="feed-item ${item.isLookback ? "lookback" : ""}">
+          <a href="${item.url}" target="_blank" rel="noopener noreferrer">${item.title}</a>
+          <small>${item.source} · ${item.time}${item.isLookback ? " · 30m history" : ""}</small>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("btn-feed-all").onclick = () => {
+      feedOnlySinceOpen = false;
+      document.getElementById("btn-feed-all").classList.add("active");
+      document.getElementById("btn-feed-since").classList.remove("active");
+      renderLiveFeed();
+    };
+    document.getElementById("btn-feed-since").onclick = () => {
+      feedOnlySinceOpen = true;
+      document.getElementById("btn-feed-since").classList.add("active");
+      document.getElementById("btn-feed-all").classList.remove("active");
+      renderLiveFeed();
+    };
+    document.getElementById("btn-refresh-feed").onclick = fetchLiveConflictFeed;
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      };
+    });
+    document.getElementById("collapse-sidebar-btn").onclick = () => { document.getElementById("sidebar").classList.add("collapsed"); setTimeout(() => map.invalidateSize(), 260); };
+    document.getElementById("toggle-sidebar-btn").onclick = () => { document.getElementById("sidebar").classList.remove("collapsed"); setTimeout(() => map.invalidateSize(), 260); };
+    document.querySelectorAll("[data-map]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-map]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        map.removeLayer(activeBasemap);
+        activeBasemap = basemaps[btn.dataset.map].addTo(map);
+      };
+    });
+    ["lyr-countries", "lyr-gas", "lyr-lines", "lyr-shapes", "lyr-protests", "lyr-gang-areas", "flt-war", "flt-civil", "flt-conflict", "flt-heat", "flt-occupied", "flt-contested"].forEach(id => {
+      document.getElementById(id).onchange = renderAll;
+    });
+    document.getElementById("rng-blur").oninput = (e) => { document.documentElement.style.setProperty("--gas-blur", `${e.target.value}px`); document.getElementById("val-blur").textContent = `${e.target.value}px`; };
+    document.getElementById("rng-opacity").oninput = (e) => { document.documentElement.style.setProperty("--gas-opacity", (e.target.value / 100).toFixed(2)); document.getElementById("val-opacity").textContent = `${e.target.value}%`; };
+
+    let drawMode = null, drawPoints = [], drawPreview = null;
+    function startDraw(mode, label) { drawMode = mode; drawPoints = []; document.getElementById("draw-banner-text").textContent = label; document.getElementById("draw-banner").classList.add("open"); }
+    function stopDraw() { drawMode = null; drawPoints = []; if (drawPreview) { map.removeLayer(drawPreview); drawPreview = null; } document.getElementById("draw-banner").classList.remove("open"); }
+    document.getElementById("btn-draw-gas").onclick = () => startDraw("gas", "Click points for Gas Corridor, then Finish");
+    document.getElementById("btn-draw-line").onclick = () => startDraw("line", "Click points for Battle Line, then Finish");
+    document.getElementById("btn-draw-poly").onclick = () => startDraw("polygon", "Click corners for Polygon Zone, then Finish");
+    document.getElementById("btn-draw-protest").onclick = () => startDraw("protest", "Click location for Protest Dot, then Finish");
+    document.getElementById("btn-draw-cancel").onclick = stopDraw;
+
+    map.on("click", (e) => {
+      if (!drawMode) return;
+      const pt = [e.latlng.lat, e.latlng.lng];
+      if (drawMode === "protest") drawPoints = [pt]; else drawPoints.push(pt);
+      if (drawPreview) map.removeLayer(drawPreview);
+      if (drawMode === "protest") drawPreview = L.circleMarker(pt, { radius: 6, color: "#22d3ee" }).addTo(map);
+      else if (drawMode === "polygon") drawPreview = L.polygon(drawPoints, { color: "#38bdf8" }).addTo(map);
+      else drawPreview = L.polyline(drawPoints, { color: "#38bdf8" }).addTo(map);
+    });
+
+    document.getElementById("btn-draw-finish").onclick = () => {
+      if (!drawPoints.length) return stopDraw();
+      const name = prompt("Name this overlay:", drawMode === "protest" ? "Protest" : `Custom ${drawMode}`);
+      if (!name) return stopDraw();
+      if (drawMode === "protest") {
+        const note = prompt("Protest note:", "Street demonstration") || "Street demonstration";
+        state.protests.push({ name, coords: drawPoints[0], note });
+      } else {
+        const status = prompt("Status (war / civil / conflict / heat / occupied / contested):", "contested") || "contested";
+        if (drawMode === "gas") state.gas.push({ name, status, points: drawPoints });
+        if (drawMode === "line") state.lines.push({ name, status, points: drawPoints });
+        if (drawMode === "polygon") state.shapes.push({ type: "polygon", name, status, points: drawPoints });
+      }
+      saveState(); renderAll(); stopDraw();
+    };
+
+    document.getElementById("btn-export").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "world_conflict_map_2026_v18.json"; a.click();
+    };
+    document.getElementById("btn-import").onclick = () => document.getElementById("import-file").click();
+    document.getElementById("import-file").onchange = (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { try { state = JSON.parse(reader.result); saveState(); renderAll(); } catch (_) { alert("Invalid JSON file."); } };
+      reader.readAsText(file);
+    };
+    document.getElementById("btn-reset").onclick = () => {
+      if (!confirm("Reset all map data to 2026 v18 defaults?")) return;
+      localStorage.removeItem(STORAGE_KEY); state = loadState(); renderAll();
+    };
+
+    window.addEventListener("resize", () => map.invalidateSize());
+    setTimeout(() => map.invalidateSize(), 150);
+
+    renderAll();
+    fetchLiveConflictFeed();
+    setInterval(fetchLiveConflictFeed, FEED_INTERVAL_MS);
   </script>
 </body>
 </html>
