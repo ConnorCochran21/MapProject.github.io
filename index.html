@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GangAreas.zip — Direct Map Viewer</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #090d16; color: #e5e7eb; font-family: system-ui, sans-serif; }
+    .app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
+    .sidebar { display: flex; flex-direction: column; border-right: 1px solid #1f2937; background: #0f172a; }
+    .top { padding: 12px; border-bottom: 1px solid #1f2937; display: grid; gap: 8px; }
+    .top input, .top button { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips button { width: auto; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+    .status { font-size: 12px; color: #94a3b8; }
+    .list { overflow: auto; flex: 1; }
+    .item { padding: 9px 12px; border-bottom: 1px solid #162033; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+    .item:hover { background: #172554; }
+    .item.active { background: #1d4ed8; color: #fff; }
+    .size { font-size: 11px; opacity: 0.75; white-space: nowrap; }
+    #map { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="top">
+        <input id="zipFile" type="file" accept=".zip,.kmz" />
+        <button id="tryLocalZip" type="button">Load ./GangAreas.zip</button>
+        <input id="search" type="search" placeholder="Filter 169 KMZ maps..." />
+        <div class="chips">
+          <button type="button" data-q="ohio|cleveland|akron|cincinnati|dayton|youngstown">OH</button>
+          <button type="button" data-q="los angeles|la |cali|fresno|oakland|san jose">CA</button>
+          <button type="button" data-q="nyc|bronx|manhattan|nj|philly|boston">NE</button>
+          <button type="button" data-q="">All</button>
+        </div>
+        <div id="status" class="status">Manifest loaded (169 KMZ). Select GangAreas.zip to unpack.</div>
+      </div>
+      <div id="list" class="list"></div>
+    </aside>
+    <main id="map"></main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/@mapbox/togeojson@0.16.0/dist/togeojson.js"></script>
+  <script>
+    const MANIFEST = [
+      ["Maps/(WIP) 2026 Fully detailed map of Cleveland and surrounding areas gang map.kmz", 1590],
+      ["Maps/12th street players.kmz", 362],
+      ["Maps/1978 HollywoodCentral LA gang map.kmz", 453],
+      ["Maps/2025 North Shore  Essex County Hoods.kmz", 408],
+      ["Maps/2026 Northern Cali Gang Map (W.I.P).kmz", 376],
+      ["Maps/804 Richmond Gang Map (And VA).kmz", 639],
+      ["Maps/Accurate LA hood Map.kmz", 1217],
+      ["Maps/Akron Hood  gang map 2025.kmz", 366],
+      ["Maps/Akron OH Gang Map.kmz", 362],
+      ["Maps/All California Gangs Read Bio.kmz", 521],
+      ["Maps/Antelope Valley Gangs.kmz", 365],
+      ["Maps/Arizona Hood and Gang Map 2025(WIP).kmz", 410],
+      ["Maps/Arizona HoodGang Map.kmz", 365],
+      ["Maps/Arkansas  Gang Map.kmz", 800],
+      ["Maps/BanginInArkansas Map.kmz", 413],
+      ["Maps/Basingstoke gang map.kmz", 361],
+      ["Maps/Belfast Paramilitary Map.kmz", 436],
+      ["Maps/Belgrade Gangs 2025.kmz", 880],
+      ["Maps/Bell Gardens Gangs.kmz", 362],
+      ["Maps/Better minnesotatwin cities gang map.kmz", 847],
+      ["Maps/Birmingham Firearm Incidents Map.kmz", 478],
+      ["Maps/Birmingham Incidents Map V2 (WIP).kmz", 375],
+      ["Maps/Black and Asian Gangs of Los Angeles.kmz", 571],
+      ["Maps/Black Country and Birmingham Gun Crime Map + GangDrill Map.kmz", 670],
+      ["Maps/Boston Gang Map (North Shore).kmz", 1356],
+      ["Maps/Boston Map.kmz", 372],
+      ["Maps/Brockton, MA Hood Map.kmz", 395],
+      ["Maps/Bronx  Manhattan Gang Map.kmz", 551],
+      ["Maps/Bryan-College Staion Gang Map.kmz", 368],
+      ["Maps/Budapest Gangs.kmz", 398],
+      ["Maps/Buffalo gangs.kmz", 356],
+      ["Maps/Calabria map.kmz", 355],
+      ["Maps/Cali Hood Map.kmz", 1079],
+      ["Maps/Campbelltown Gangs Map.kmz", 369],
+      ["Maps/Canada GangHood Map.kmz", 769],
+      ["Maps/Cape Cod MA Gangs.kmz", 361],
+      ["Maps/Cheyenne Wyoming Gang Map.kmz", 369],
+      ["Maps/Chicago Hoods Map.kmz", 442],
+      ["Maps/Chicago Rare Breeds.kmz", 445],
+      ["Maps/CINCINNATI HOOD MAP 2024 dec.kmz", 1435],
+      ["Maps/Colorado Gangs Map (read description) (1).kmz", 811],
+      ["Maps/Colorado Gangs Map (read description).kmz", 811],
+      ["Maps/Colorado Gangs Map.kmz", 811],
+      ["Maps/Colorado Springs Gangs.kmz", 494],
+      ["Maps/Colorado.kmz", 353],
+      ["Maps/Columbus GA Gang Map.kmz", 367],
+      ["Maps/Copy of Charlotte Nc hoods.kmz", 440],
+      ["Maps/Copy of MAPA DO CANAL DIRETO DO MIOLO.kmz", 378],
+      ["Maps/Copy of Memphis & Little Rock Gang Map.kmz", 1314],
+      ["Maps/Dallas GangHood Map 2025-26.kmz", 371],
+      ["Maps/Dayton Gang Map (Work In Progress).kmz", 376],
+      ["Maps/Detailed Atlanta Map 2025.kmz", 764],
+      ["Maps/Dublin Gang Map.kmz", 390],
+      ["Maps/East Side Las VegasWhitney Gang Map.kmz", 374],
+      ["Maps/El Paso Gangs.kmz", 360],
+      ["Maps/Everett Gangs.kmz", 358],
+      ["Maps/Flint Hood Map 2024.kmz", 364],
+      ["Maps/Florida Hoods Map.kmz", 358],
+      ["Maps/Florissant Gang Map.kmz", 365],
+      ["Maps/Fort Valley GA Gang Map.kmz", 369],
+      ["Maps/Fort Worth Texas gangshoods map.kmz", 640],
+      ["Maps/French GangsHoods.kmz", 361],
+      ["Maps/Fresno Gang Map 2.0.kmz", 535],
+      ["Maps/Gang Map 2026.kmz", 1211],
+      ["Maps/Gangs Belgium And NL (AND EU).kmz", 426],
+      ["Maps/Gangs of Los Angeles (2026).kmz", 1743],
+      ["Maps/Gangs Of Nevada 2027.kmz", 543],
+      ["Maps/Georgia Map 2026.kmz", 469],
+      ["Maps/Greater Houston Area Gang Map (2025).kmz", 375],
+      ["Maps/Hagerstown [Aka Mini Baltimore] hood map.kmz", 381],
+      ["Maps/Hampshire gang map.kmz", 363],
+      ["Maps/HaywardThe Haystack.kmz", 363],
+      ["Maps/Hemetsan ja gang map.kmz", 398],
+      ["Maps/High Desert Gangs & Hoods 2.0.kmz", 485],
+      ["Maps/High desert hood map.kmz", 362],
+      ["Maps/Houston TX.kmz", 682],
+      ["Maps/Idaho Gang Map.kmz", 359],
+      ["Maps/IE Blood and Crip Gang Map.kmz", 440],
+      ["Maps/Indianapolis Gang Map.kmz", 365],
+      ["Maps/Inland Empire Gang Map.kmz", 366],
+      ["Maps/Joliet IL Hood Map.kmz", 411],
+      ["Maps/King County.kmz", 515],
+      ["Maps/Kissimmee Hood Map.kmz", 653],
+      ["Maps/Las Vegas Hoods nd Gangs 2025.kmz", 512],
+      ["Maps/LATEST TENNESSEE HOOD MAP.kmz", 1052],
+      ["Maps/Leeds  West Yorkshire Gang Map.kmz", 408],
+      ["Maps/Lewisboro New York Gang Map.kmz", 368],
+      ["Maps/Liverpool Gang Map.kmz", 639],
+      ["Maps/London Gang Map.kmz", 371],
+      ["Maps/Long Beach gang map.kmz", 364],
+      ["Maps/Los Angeles Cliques Map.kmz", 999],
+      ["Maps/Louisiana Gang Map.kmz", 385],
+      ["Maps/Louisville gang map(Not Finished).kmz", 373],
+      ["Maps/MANHATTAN GANGS.kmz", 460],
+      ["Maps/Manhattan, New York, Hood Map.kmz", 744],
+      ["Maps/Map of Kansas gangs (2024).kmz", 63433],
+      ["Maps/Mawyood,Cudahy & Bell Gangs.kmz", 385],
+      ["Maps/Metropolitan City Hood Gang Map 2024.kmz", 1597],
+      ["Maps/Michigan Gang Map 2024.kmz", 1532],
+      ["Maps/MIlwaukee Gangs.kmz", 739],
+      ["Maps/Modesto Gangs.kmz", 356],
+      ["Maps/Montana Gang Map.kmz", 362],
+      ["Maps/Montclair Gangs.kmz", 360],
+      ["Maps/MovalMoreno Valley.kmz", 362],
+      ["Maps/NC Gang Map (WIP).kmz", 367],
+      ["Maps/Nevada hoodsGang politics map.kmz", 368],
+      ["Maps/new and improved Hawaii Gangs.kmz", 370],
+      ["Maps/New Bedford MA.kmz", 558],
+      ["Maps/New Mexico Hoods.kmz", 361],
+      ["Maps/New Orleans Gang Map.kmz", 382],
+      ["Maps/New Orleans Gangs.kmz", 735],
+      ["Maps/New York Mafia turf map, based on social clubs.kmz", 642],
+      ["Maps/NJ Gang Map 2026.kmz", 1080],
+      ["Maps/NL Gangs.kmz", 384],
+      ["Maps/Norcal gang map.kmz", 396],
+      ["Maps/North West Arkansas Gangs.kmz", 368],
+      ["Maps/Northern Co.kmz", 355],
+      ["Maps/Northwest Gangmap.kmz", 624],
+      ["Maps/NYC Gang Map (Ouu Oou).kmz", 882],
+      ["Maps/NYC Gang Map 14.5.kmz", 817],
+      ["Maps/NYC Gang Map 4.0, New Jersey Gang Map.kmz", 1078],
+      ["Maps/Official Colorado Hood Map 2025.kmz", 689],
+      ["Maps/Official Fort Wayne Gang Map not updated.kmz", 377],
+      ["Maps/OG Tucson Hood Map.kmz", 362],
+      ["Maps/Ottawa Hills, Ohio Gang Map.kmz", 370],
+      ["Maps/Oxnard gang map (not complete yet).kmz", 375],
+      ["Maps/PatersonPassaic Gang Map.kmz", 425],
+      ["Maps/Philippines Hood Map 2024.kmz", 498],
+      ["Maps/Philly.Wiki.kmz", 1249],
+      ["Maps/Phoenix OG Hood Map.kmz", 364],
+      ["Maps/Pine Ridge SD Gang map.kmz", 365],
+      ["Maps/PNW Gangs Map.kmz", 482],
+      ["Maps/Rare Breeds (Unique Los Angeles Gang Map).kmz", 453],
+      ["Maps/Rhode Island Gang Map.kmz", 365],
+      ["Maps/Rhode Island Hood Map.kmz", 364],
+      ["Maps/Rocky Mount Hoods.kmz", 361],
+      ["Maps/Salinas Gangs.kmz", 430],
+      ["Maps/San Antonio Gangs & Hoods.kmz", 560],
+      ["Maps/San Jose Gang Map.kmz", 415],
+      ["Maps/San Jose Map.kmz", 427],
+      ["Maps/San Salvador Gangs.kmz", 497],
+      ["Maps/Savannah Gang map.kmz", 483],
+      ["Maps/Snohomish county gang map.kmz", 425],
+      ["Maps/Spanish Lake Gang Map.kmz", 366],
+      ["Maps/Springfield MA, gang map.kmz", 367],
+      ["Maps/Springfield, MA Gang Map.kmz", 395],
+      ["Maps/STL MAP  Hoods  St. Louis.  Missouri  hood map.kmz", 2094],
+      ["Maps/Stockton Gang Map (Highway 99).kmz", 524],
+      ["Maps/Stockton Gangs.kmz", 358],
+      ["Maps/Sweden Gang Map (RAPPERS, SONGS).kmz", 385],
+      ["Maps/Tacoma Detailed Map.kmz", 472],
+      ["Maps/Tennessee.kmz", 1058],
+      ["Maps/Texarkana Gangs.kmz", 360],
+      ["Maps/The Capital Link DMV.kmz", 362],
+      ["Maps/The valley.kmz", 383],
+      ["Maps/Trenton Map.kmz", 356],
+      ["Maps/TUCSON GANG MAP (2024).kmz", 388],
+      ["Maps/TUCSON HOOD MAP.kmz", 358],
+      ["Maps/UNFINISHED Auckland Hoods Map.kmz", 373],
+      ["Maps/Valencia, Spain Gang Map 2024.kmz", 532],
+      ["Maps/Virginia Hood Map.kmz", 589],
+      ["Maps/Whitney Nevada Gang Map.kmz", 383],
+      ["Maps/Worcester.kmz", 352],
+      ["Maps/World Gang Map (Updated 2026).kmz", 757],
+      ["Maps/Yakima County.kmz", 357],
+      ["Maps/Youngstown OH Gang Map.kmz", 366],
+      ["Maps/[UTILIDADE PÚBLICA] Mapa Das Facções RJ.kmz", 764],
+      ["Maps/🗺️The Real Detroit Map (2025–present) (1).kmz", 1640],
+      ["Maps/🗺️The Real Detroit Map (2025–present).kmz", 1640]
+    ];
+
+    const map = L.map('map').setView([41.15, -81.36], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    const activeLayer = L.featureGroup().addTo(map);
+
+    let zipArchive = null;
+    let regionRegex = null;
+
+    const listEl = document.getElementById('list');
+    const searchEl = document.getElementById('search');
+    const statusEl = document.getElementById('status');
+
+    function renderList() {
+      const q = searchEl.value.trim().toLowerCase();
+      listEl.innerHTML = '';
+      MANIFEST.forEach(([path, size], idx) => {
+        const label = path.replace(/^Maps\//, '');
+        if (q && !label.toLowerCase().includes(q)) return;
+        if (regionRegex && !regionRegex.test(label.toLowerCase())) return;
+        const row = document.createElement('div');
+        row.className = 'item';
+        row.innerHTML = `<span>${label}</span><span class="size">${size} B</span>`;
+        row.onclick = () => selectEntry(idx, row);
+        listEl.appendChild(row);
+      });
+    }
+
+    async function selectEntry(idx, rowEl) {
+      document.querySelectorAll('.item.active').forEach(el => el.classList.remove('active'));
+      rowEl.classList.add('active');
+      const [path] = MANIFEST[idx];
+      if (!zipArchive) {
+        statusEl.textContent = `Load GangAreas.zip first to unpack ${path.split('/').pop()}`;
+        return;
+      }
+      const file = zipArchive.file(path) || zipArchive.file(decodeURIComponent(path));
+      if (!file) {
+        statusEl.textContent = `Not found inside ZIP: ${path}`;
+        return;
+      }
+      const kmzZip = await JSZip.loadAsync(await file.async('arraybuffer'));
+      const kmlName = Object.keys(kmzZip.files).find(n => n.toLowerCase().endsWith('.kml'));
+      if (!kmlName) {
+        statusEl.textContent = `No KML inside ${path}`;
+        return;
+      }
+      const xml = new DOMParser().parseFromString(await kmzZip.files[kmlName].async('string'), 'text/xml');
+      const geo = toGeoJSON.kml(xml);
+      activeLayer.clearLayers();
+      const layer = L.geoJSON(geo, {
+        onEachFeature: (f, l) => {
+          const name = f?.properties?.name || 'Feature';
+          const desc = f?.properties?.description || '';
+          l.bindPopup(`<strong>${name}</strong>${desc ? `<div>${desc}</div>` : ''}`);
+        }
+      }).addTo(activeLayer);
+      if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [24, 24] });
+      statusEl.textContent = `Rendered ${path.split('/').pop()}`;
+    }
+
+    async function loadZipBuffer(buf, label) {
+      zipArchive = await JSZip.loadAsync(buf);
+      statusEl.textContent = `Loaded ${label} (${Object.keys(zipArchive.files).length} entries). Click any map.`;
+    }
+
+    document.getElementById('zipFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (f) await loadZipBuffer(await f.arrayBuffer(), f.name);
+    });
+
+    document.getElementById('tryLocalZip').addEventListener('click', async () => {
+      try {
+        const res = await fetch('./GangAreas.zip');
+        if (!res.ok) throw new Error(res.status);
+        await loadZipBuffer(await res.arrayBuffer(), './GangAreas.zip');
+      } catch {
+        statusEl.textContent = 'Could not fetch ./GangAreas.zip — use the file picker above.';
+      }
+    });
+
+    document.querySelectorAll('.chips button').forEach(btn => {
+      btn.onclick = () => {
+        const pat = btn.dataset.q;
+        regionRegex = pat ? new RegExp(pat) : null;
+        renderList();
+      };
+    });
+
+    searchEl.addEventListener('input', renderList);
+    renderList();
+  </script>
+</body>
+</html>
